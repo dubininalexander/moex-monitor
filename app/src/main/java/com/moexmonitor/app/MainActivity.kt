@@ -16,10 +16,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.lifecycleScope
 import com.moexmonitor.app.data.api.moex.MoexApi
 import com.moexmonitor.app.data.api.moex.mapper.BestSecurityCandidateMapper
+import com.moexmonitor.app.data.api.moex.mapper.RawCurrentSecurityResponseMapper
+import com.moexmonitor.app.data.api.moex.mapper.RawToCurrentBondMapper
+import com.moexmonitor.app.data.api.moex.mapper.RawToCurrentShareMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawToSearchSecurityMapper
-import com.moexmonitor.app.data.api.moex.mapper.SearchSecurityCandidateResolver
 import com.moexmonitor.app.data.api.moex.mapper.RawSecurityResponseMapper
+import com.moexmonitor.app.data.api.moex.mapper.SearchSecurityCandidateResolver
+import com.moexmonitor.app.data.datasource.remote.MoexRemoteDataSource
+import com.moexmonitor.app.data.datasource.remote.StockType
 import com.moexmonitor.app.ui.theme.MoexMonitorTheme
+import com.moexmonitor.app.util.result.AppResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,34 +51,32 @@ class MainActivity : ComponentActivity() {
 
     private fun doSomeThing() {
         lifecycleScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    MoexApi.apiService.getBaseInfoByIsin(isin = TEST_ISIN)
-                }
-            }.onSuccess { response ->
-//                val body = response.body()?.string().orEmpty()
-//                val preview = body.take(1_000)
+            val isinList = listOf(ISIN_SBER, ISIN_OFZ, ISIN_CORPORATE)
+            for (isin in isinList) {
+                val typeResult = MoexRemoteDataSource.getStockTypeByIsin(isin)
+                if (typeResult is AppResult.Success) {
+                    val type = typeResult.data
+                    when (type) {
+                        StockType.SHARE -> {
+                            val shareInfo = MoexRemoteDataSource.getShareInfo(isin)
+                            println("info for: $isin is $shareInfo")
+                        }
 
-                val raw = RawSecurityResponseMapper.bodyResponseToRaw(response.body()!!)
-                val secList = RawToSearchSecurityMapper.rawToSearch(raw)
-                val bestCand = SearchSecurityCandidateResolver.findBestCandidate(TEST_ISIN, secList)
-                val securityResponse = bestCand?.run {
-                    BestSecurityCandidateMapper.bestSecurityCandidateToSecurityResponse(bestCand)
+                        StockType.BOND -> {
+                            val bondInfo = MoexRemoteDataSource.getBondInfo(isin)
+                            println("info for: $isin is $bondInfo")
+                        }
+                    }
                 }
-                println("MOEX response code=${response.code()} columns=${raw.columns} data=${raw.data}")
-                println("sec list: $secList")
-                println("best cand: $bestCand")
-                println("sec response : $securityResponse")
-            }.onFailure { error ->
-                Log.e(TAG, "MOEX test call failed", error)
-                println("MOEX test call failed: ${error.message}")
             }
         }
     }
 
     private companion object {
         const val TAG = "MainActivity"
-        const val TEST_ISIN = "RU000A108EH4" //"RU0009029540"
+        const val ISIN_SBER = "RU0009029540" // "RU000A108EH4"
+        const val ISIN_OFZ = "RU000A108EH4"
+        const val ISIN_CORPORATE = "RU000A10DS74"
     }
 }
 
