@@ -23,6 +23,7 @@ import com.moexmonitor.app.data.api.moex.mapper.RawToSearchSecurityMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawSecurityResponseMapper
 import com.moexmonitor.app.data.api.moex.mapper.SearchSecurityCandidateResolver
 import com.moexmonitor.app.data.datasource.remote.MoexRemoteDataSource
+import com.moexmonitor.app.data.datasource.remote.StockResponseResult
 import com.moexmonitor.app.data.datasource.remote.StockType
 import com.moexmonitor.app.ui.theme.MoexMonitorTheme
 import com.moexmonitor.app.util.result.AppResult
@@ -53,18 +54,17 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val isinList = listOf(ISIN_SBER, ISIN_OFZ, ISIN_CORPORATE)
             for (isin in isinList) {
-                val typeResult = MoexRemoteDataSource.getStockTypeByIsin(isin)
-                if (typeResult is AppResult.Success) {
-                    val type = typeResult.data
-                    when (type) {
-                        StockType.SHARE -> {
-                            val shareInfo = MoexRemoteDataSource.getShareInfo(isin)
-                            println("info for: $isin is $shareInfo")
+                val result = MoexRemoteDataSource.getStockInfoByIsin(isin)
+                if (result is AppResult.Success) {
+                    when (result.data) {
+                        is StockResponseResult.ShareResponseResult -> {
+                            val shareInfo = result.data.shareResponse
+                            println("share info for: $isin is $shareInfo")
                         }
 
-                        StockType.BOND -> {
-                            val bondInfo = MoexRemoteDataSource.getBondInfo(isin)
-                            println("info for: $isin is $bondInfo")
+                        is StockResponseResult.BondResponseResult -> {
+                            val bondInfo = result.data.bondResponse
+                            println("bond info for: $isin is $bondInfo")
                         }
                     }
                 }

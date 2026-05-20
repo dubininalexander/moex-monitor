@@ -8,6 +8,46 @@ import org.junit.Test
 class MoexRemoteDataSourceLiveTest {
 
     @Test
+    fun getStockInfoByIsin_returnsShareResult_forShareIsin() = runBlocking {
+        val result = MoexRemoteDataSource.getStockInfoByIsin("RU0009029540")
+
+        when (result) {
+            is com.moexmonitor.app.util.result.AppResult.Success -> {
+                when (val data = result.data) {
+                    is StockResponseResult.ShareResponseResult -> {
+                        assertEquals("SBER", data.shareResponse.secid)
+                        assertEquals("RU0009029540", data.shareResponse.isin)
+                    }
+
+                    is StockResponseResult.BondResponseResult -> fail("Expected ShareResponseResult")
+                }
+            }
+
+            is com.moexmonitor.app.util.result.AppResult.Error -> fail(result.message)
+        }
+    }
+
+    @Test
+    fun getStockInfoByIsin_returnsBondResult_forBondIsin() = runBlocking {
+        val result = MoexRemoteDataSource.getStockInfoByIsin("RU000A108EH4")
+
+        when (result) {
+            is com.moexmonitor.app.util.result.AppResult.Success -> {
+                when (val data = result.data) {
+                    is StockResponseResult.BondResponseResult -> {
+                        assertEquals("SU26248RMFS3", data.bondResponse.secid)
+                        assertEquals("RU000A108EH4", data.bondResponse.isin)
+                    }
+
+                    is StockResponseResult.ShareResponseResult -> fail("Expected BondResponseResult")
+                }
+            }
+
+            is com.moexmonitor.app.util.result.AppResult.Error -> fail(result.message)
+        }
+    }
+
+    @Test
     fun getStockTypeByIsin_returnsShare_forShareIsin() = runBlocking {
         val result = MoexRemoteDataSource.getStockTypeByIsin("RU0009029540")
 
