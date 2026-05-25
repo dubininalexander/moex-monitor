@@ -23,7 +23,7 @@ sealed interface StockResponseResult {
     data class BondResponseResult(val bondResponse: BondResponse) : StockResponseResult
 }
 
-object MoexRemoteDataSource {
+class MoexRemoteDataSource {
 
     suspend fun getStockInfoByIsin(isin: String): AppResult<StockResponseResult> {
         return withContext(Dispatchers.IO) {
