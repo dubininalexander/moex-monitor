@@ -31,53 +31,33 @@ object MoexRemoteDataSource {
                 is AppResult.Error -> resolved
                 is AppResult.Success -> {
                     val security = resolved.data
-                    when (security.market) {
-                        Market.SHARES -> {
-                            runCatching {
-                                val response = MoexApi.apiService.getCurrentShareInfo(
-                                    boardId = security.effectiveBoardId,
-                                    secId = security.secid,
-                                )
-                                require(response.isSuccessful) { "MOEX current share request failed with code ${response.code()}" }
-
-                                val body = requireNotNull(response.body()) { "MOEX current share response body is null" }
-                                val raw = RawCurrentSecurityResponseMapper.bodyResponseToRaw(body)
-                                AppResult.Success<StockResponseResult>(
-                                    StockResponseResult.ShareResponseResult(
-                                        RawToCurrentShareMapper.rawToCurrentShare(raw),
-                                    ),
-                                )
-                            }.getOrElse { error ->
-                                AppResult.Error("Failed to load current share info for ISIN $isin", error)
-                            }
-                        }
-
-                        Market.BONDS -> {
-                            runCatching {
-                                val response = MoexApi.apiService.getCurrentBondInfo(
-                                    boardId = security.effectiveBoardId,
-                                    secId = security.secid,
-                                )
-                                require(response.isSuccessful) { "MOEX current bond request failed with code ${response.code()}" }
-
-                                val body = requireNotNull(response.body()) { "MOEX current bond response body is null" }
-                                val raw = RawCurrentSecurityResponseMapper.bodyResponseToRaw(body)
-                                AppResult.Success<StockResponseResult>(
-                                    StockResponseResult.BondResponseResult(
-                                        RawToCurrentBondMapper.rawToCurrentBond(raw),
-                                    ),
-                                )
-                            }.getOrElse { error ->
-                                AppResult.Error("Failed to load current bond info for ISIN $isin", error)
-                            }
-                        }
-                    }
+                    getStockInfoByMarketAndIds(
+                        market = security.market,
+                        boardId = security.effectiveBoardId,
+                        secId = security.secid,
+                        requestLabel = "ISIN $isin",
+                    )
                 }
             }
         }
     }
 
-   private suspend fun getStockTypeByIsin(isin: String): AppResult<StockType> {
+    suspend fun getStockInfoByBoardIdAndSecId(
+        market: Market,
+        boardId: String,
+        secId: String,
+    ): AppResult<StockResponseResult> {
+        return withContext(Dispatchers.IO) {
+            getStockInfoByMarketAndIds(
+                market = market,
+                boardId = boardId,
+                secId = secId,
+                requestLabel = "market=$market, boardId=$boardId, secId=$secId",
+            )
+        }
+    }
+
+    private suspend fun getStockTypeByIsin(isin: String): AppResult<StockType> {
         return withContext(Dispatchers.IO) {
             when (val resolved = resolveSecurityByIsin(isin)) {
                 is AppResult.Error -> resolved
@@ -92,7 +72,7 @@ object MoexRemoteDataSource {
     }
 
     private suspend fun getBondInfo(isin: String): AppResult<BondResponse> {
-        return  withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             runCatching {
                 val security = requireResolvedSecurity(isin)
                 require(security.market == Market.BONDS) { "Security with ISIN $isin is not a bond" }
@@ -103,8 +83,7 @@ object MoexRemoteDataSource {
                 )
                 require(response.isSuccessful) { "MOEX current bond request failed with code ${response.code()}" }
 
-                val body =
-                    requireNotNull(response.body()) { "MOEX current bond response body is null" }
+                val body = requireNotNull(response.body()) { "MOEX current bond response body is null" }
                 val raw = RawCurrentSecurityResponseMapper.bodyResponseToRaw(body)
 
                 AppResult.Success(RawToCurrentBondMapper.rawToCurrentBond(raw))
@@ -132,6 +111,55 @@ object MoexRemoteDataSource {
                 AppResult.Success(RawToCurrentShareMapper.rawToCurrentShare(raw))
             }.getOrElse { error ->
                 AppResult.Error("Failed to load current share info for ISIN $isin", error)
+            }
+        }
+    }
+
+    private suspend fun getStockInfoByMarketAndIds(
+        market: Market,
+        boardId: String,
+        secId: String,
+        requestLabel: String,
+    ): AppResult<StockResponseResult> {
+        return when (market) {
+            Market.SHARES -> {
+                runCatching {
+                    val response = MoexApi.apiService.getCurrentShareInfo(
+                        boardId = boardId,
+                        secId = secId,
+                    )
+                    require(response.isSuccessful) { "MOEX current share request failed with code ${response.code()}" }
+
+                    val body = requireNotNull(response.body()) { "MOEX current share response body is null" }
+                    val raw = RawCurrentSecurityResponseMapper.bodyResponseToRaw(body)
+                    AppResult.Success<StockResponseResult>(
+                        StockResponseResult.ShareResponseResult(
+                            RawToCurrentShareMapper.rawToCurrentShare(raw),
+                        ),
+                    )
+                }.getOrElse { error ->
+                    AppResult.Error("Failed to load current share info for $requestLabel", error)
+                }
+            }
+
+            Market.BONDS -> {
+                runCatching {
+                    val response = MoexApi.apiService.getCurrentBondInfo(
+                        boardId = boardId,
+                        secId = secId,
+                    )
+                    require(response.isSuccessful) { "MOEX current bond request failed with code ${response.code()}" }
+
+                    val body = requireNotNull(response.body()) { "MOEX current bond response body is null" }
+                    val raw = RawCurrentSecurityResponseMapper.bodyResponseToRaw(body)
+                    AppResult.Success<StockResponseResult>(
+                        StockResponseResult.BondResponseResult(
+                            RawToCurrentBondMapper.rawToCurrentBond(raw),
+                        ),
+                    )
+                }.getOrElse { error ->
+                    AppResult.Error("Failed to load current bond info for $requestLabel", error)
+                }
             }
         }
     }

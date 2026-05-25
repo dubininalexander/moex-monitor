@@ -14,19 +14,22 @@ interface SavedSecurityDao {
     suspend fun getAllStocks(): List<SavedSecurityEntity>
 
     @Query("SELECT * FROM security_entities WHERE isin = :isin")
-    suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity
+    suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity?
 
     @Query("SELECT * FROM security_entities WHERE id = :id")
-    suspend fun getSecurityById(id: Long): SavedSecurityEntity
+    suspend fun getSecurityById(id: Long): SavedSecurityEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertNewSecurity(security: SavedSecurityEntity)
+    suspend fun insertNewSecurity(security: SavedSecurityEntity): Long
 
     @Update
     suspend fun updateSecurity(security: SavedSecurityEntity)
 
     @Delete
-    suspend fun deleteSecurity(security: SavedSecurityEntity)
+    suspend fun deleteSecurity(security: SavedSecurityEntity) : Int
+
+    @Query("DELETE FROM security_entities WHERE isin = :isin")
+    suspend fun deleteSecurityByIsin(isin: String) : Int
 
     @Query("SELECT COUNT(*) FROM security_entities")
     suspend fun getSecuritiesCount(): Long

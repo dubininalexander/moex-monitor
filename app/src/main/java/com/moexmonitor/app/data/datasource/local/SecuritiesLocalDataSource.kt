@@ -2,33 +2,39 @@ package com.moexmonitor.app.data.datasource.local
 
 import com.moexmonitor.app.data.db.dao.SavedSecurityDao
 import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class SecuritiesLocalDataSource(val savedSecurityDao: SavedSecurityDao) {
     suspend fun getAllStocks(): List<SavedSecurityEntity> {
-        return savedSecurityDao.getAllStocks()
+        return withContext(Dispatchers.IO){savedSecurityDao.getAllStocks()}
     }
 
-    suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity {
-        return savedSecurityDao.getSecurityByIsin(isin)
+    suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity? {
+        return withContext(Dispatchers.IO){savedSecurityDao.getSecurityByIsin(isin)}
     }
 
-    suspend fun getSecurityById(id: Long): SavedSecurityEntity {
-        return savedSecurityDao.getSecurityById(id)
+    suspend fun getSecurityById(id: Long): SavedSecurityEntity? {
+        return withContext(Dispatchers.IO){savedSecurityDao.getSecurityById(id)}
     }
 
-    suspend fun insertNewSecurity(security: SavedSecurityEntity) {
-        savedSecurityDao.insertNewSecurity(security)
+    suspend fun insertNewSecurity(security: SavedSecurityEntity): Long {
+        return withContext(Dispatchers.IO){savedSecurityDao.insertNewSecurity(security)}
     }
 
     suspend fun updateSecurity(security: SavedSecurityEntity) {
-        savedSecurityDao.updateSecurity(security)
+        withContext(Dispatchers.IO){savedSecurityDao.updateSecurity(security)}
     }
 
-    suspend fun deleteSecurity(security: SavedSecurityEntity) {
-        savedSecurityDao.deleteSecurity(security)
+    suspend fun deleteSecurity(security: SavedSecurityEntity) : Int {
+        return withContext(Dispatchers.IO){savedSecurityDao.deleteSecurity(security)}
+    }
+
+    suspend fun deleteSecurityByIsin(isin: String) : Int {
+        return withContext(Dispatchers.IO){savedSecurityDao.deleteSecurityByIsin(isin)}
     }
 
     suspend fun getSecuritiesCount(): Long {
-        return savedSecurityDao.getSecuritiesCount()
+        return withContext(Dispatchers.IO){ savedSecurityDao.getSecuritiesCount()}
     }
 }
