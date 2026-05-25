@@ -14,11 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
+import com.moexmonitor.app.data.datasource.local.PriceSnapshotLocalDataSource
+import com.moexmonitor.app.data.datasource.local.SecuritiesLocalDataSource
 import com.moexmonitor.app.data.datasource.remote.MoexRemoteDataSource
 import com.moexmonitor.app.data.datasource.remote.StockResponseResult
 import com.moexmonitor.app.data.db.AppDatabase
-import com.moexmonitor.app.data.db.dao.SavedSecurityDao
-import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
+
+import com.moexmonitor.app.data.repository.SecurityRepositoryImpl
+import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.ui.theme.MoexMonitorTheme
 import com.moexmonitor.app.util.result.AppResult
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +31,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var db: AppDatabase
+    private lateinit var repo : SecurityRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +40,8 @@ class MainActivity : ComponentActivity() {
             AppDatabase::class.java,
             "security_entities"
         ).build()
+        repo = SecurityRepositoryImpl(MoexRemoteDataSource, SecuritiesLocalDataSource(db.savedSecurityDao()),
+            PriceSnapshotLocalDataSource(db.priceSnapshotDao()))
         enableEdgeToEdge()
         setContent {
             MoexMonitorTheme {
@@ -55,91 +61,37 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             withContext(Dispatchers.Default) {
                 db.clearAllTables()
-                val dao = db.savedSecurityDao()
-                val allStock1 = dao.getAllStocks()
-                println("All stock(should be empty : $allStock1")
 
-                dao.insertNewSecurity(
-                    SavedSecurityEntity(
-                        isin = ISIN_CORPORATE,
-                        secid = "SBER",
-                        shortName = "SBER",
-                        fullName = "Сбербанк",
-                        type = "common_share",
-                        group = "stock_shares",
-                        market = "shares",
-                        primaryBoardId = "TQBR",
-                        marketPriceBoardId = "TQBR",
-                        effectiveBoardId = "TQBR",
-                        addedAt = System.currentTimeMillis(),
-                        lastResolvedAt = System.currentTimeMillis(),
-                    )
-                )
+                repo.addSecurityByIsin(ISIN_SBER)
+                repo.addSecurityByIsin(ISIN_OFZ)
 
-                val allStock2 = dao.getAllStocks()
-                println("All stock2(should be 1 entry : $allStock2")
+                val secList = repo.getSavedSecurities()
+                if(secList is AppResult.Success) {
+                    println("sec list ${secList.data}")
+                }
 
-                dao.insertNewSecurity(
-                    SavedSecurityEntity(
-                        isin = ISIN_OFZ,
-                        secid = "OFZ",
-                        shortName = "OFZ",
-                        fullName = "OFZ",
-                        type = "common_share",
-                        group = "stock_shares",
-                        market = "shares",
-                        primaryBoardId = "TQBR",
-                        marketPriceBoardId = "TQBR",
-                        effectiveBoardId = "TQBR",
-                        addedAt = System.currentTimeMillis(),
-                        lastResolvedAt = System.currentTimeMillis(),
-                    )
-                )
+                val listResult  = repo.refreshAllSecurities()
+                when(listResult) {
+                    is AppResult.Error -> {
+                        println("Some error to refresh")
+                    }
+                    is AppResult.Success -> {
+                        for(item in listResult.data) {
+                            when(item) {
+                                is AppResult.Error -> {
+                                    println("Some error to refresh")
+                                }
 
-                val allStock3 = dao.getAllStocks()
-                println("All stock3(should be 2 entry : $allStock3")
-
-                val count = dao.getSecuritiesCount()
-                println("sec count $count")
-
-                val secbyisin = dao.getSecurityByIsin(ISIN_OFZ)
-                println("sec by isin(ofz): $secbyisin")
-
-                val secbyid = dao.getSecurityById(secbyisin.id)
-                println("sec by id(ofz): $secbyid")
-
-                val updated = secbyid.copy(fullName = "new full name")
-                dao.updateSecurity(updated)
-
-                val secbyisinUpdated = dao.getSecurityByIsin(ISIN_OFZ)
-                println("sec after update(ofz): $secbyisinUpdated")
-
-                val count1 = dao.getSecuritiesCount()
-                println("sec count before delete $count1")
-
-                dao.deleteSecurity(secbyisinUpdated)
-
-                val count2 = dao.getSecuritiesCount()
-                println("sec count after delete $count2")
-
-
-            }
-            val isinList = listOf(ISIN_SBER, ISIN_OFZ, ISIN_CORPORATE)
-            for (isin in isinList) {
-                val result = MoexRemoteDataSource.getStockInfoByIsin(isin)
-                if (result is AppResult.Success) {
-                    when (result.data) {
-                        is StockResponseResult.ShareResponseResult -> {
-                            val shareInfo = result.data.shareResponse
-                            println("share info for: $isin is $shareInfo")
-                        }
-
-                        is StockResponseResult.BondResponseResult -> {
-                            val bondInfo = result.data.bondResponse
-                            println("bond info for: $isin is $bondInfo")
+                                is AppResult.Success -> {
+                                    val data = item.data
+                                    println("updated val secId: ${data.secid}  price: ${data.lastPrice}")
+                                }
+                            }
                         }
                     }
                 }
+
+
             }
         }
     }

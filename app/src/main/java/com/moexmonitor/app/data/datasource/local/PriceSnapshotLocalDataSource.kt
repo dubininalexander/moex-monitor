@@ -2,26 +2,28 @@ package com.moexmonitor.app.data.datasource.local
 
 import com.moexmonitor.app.data.db.dao.PriceSnapshotDao
 import com.moexmonitor.app.data.db.entity.PriceSnapshotEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class PriceSnapshotLocalDataSource(private val priceSnapshotDao: PriceSnapshotDao) {
     suspend fun insertNewPriceSnapshot(priceSnapshotEntity: PriceSnapshotEntity) {
-        priceSnapshotDao.insertNewPriceSnapshot(priceSnapshotEntity)
+        withContext(Dispatchers.IO){priceSnapshotDao.insertNewPriceSnapshot(priceSnapshotEntity)}
     }
 
     suspend fun updatePriceSnapshot(priceSnapshotEntity: PriceSnapshotEntity) {
-        priceSnapshotDao.updatePriceSnapshot(priceSnapshotEntity)
+        withContext(Dispatchers.IO){priceSnapshotDao.updatePriceSnapshot(priceSnapshotEntity)}
     }
 
     suspend fun getPriceSnapshot(securityId: Long): PriceSnapshotEntity? {
-        return priceSnapshotDao.getPriceSnapshot(securityId)
+        return withContext(Dispatchers.IO){priceSnapshotDao.getPriceSnapshot(securityId)}
     }
 
     suspend fun getAllPriceSnapshots(): List<PriceSnapshotEntity> {
-        return priceSnapshotDao.getAllPriceSnapshots()
+        return withContext(Dispatchers.IO){priceSnapshotDao.getAllPriceSnapshots()}
     }
 
     suspend fun deletePriceSnapshot(priceSnapshotEntity: PriceSnapshotEntity) {
-        priceSnapshotDao.deletePriceSnapshot(priceSnapshotEntity)
+        withContext(Dispatchers.IO){priceSnapshotDao.deletePriceSnapshot(priceSnapshotEntity)}
     }
 }
 
