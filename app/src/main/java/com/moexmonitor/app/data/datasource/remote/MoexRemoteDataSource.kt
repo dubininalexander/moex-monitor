@@ -1,6 +1,6 @@
 package com.moexmonitor.app.data.datasource.remote
 
-import com.moexmonitor.app.data.api.moex.MoexApi
+import com.moexmonitor.app.data.api.moex.MoexApiInterface
 import com.moexmonitor.app.data.api.moex.dto.BondResponse
 import com.moexmonitor.app.data.api.moex.dto.ShareResponse
 import com.moexmonitor.app.data.api.moex.dto.Market
@@ -15,6 +15,8 @@ import com.moexmonitor.app.data.api.moex.mapper.SearchSecurityCandidateResolver
 import com.moexmonitor.app.util.result.AppResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
 enum class StockType { SHARE, BOND }
 
@@ -23,7 +25,10 @@ sealed interface StockResponseResult {
     data class BondResponseResult(val bondResponse: BondResponse) : StockResponseResult
 }
 
-class MoexRemoteDataSource {
+@Singleton
+class MoexRemoteDataSource @Inject constructor(
+    private val apiService: MoexApiInterface
+){
 
     suspend fun getStockInfoByIsin(isin: String): AppResult<StockResponseResult> {
         return withContext(Dispatchers.IO) {
@@ -77,7 +82,7 @@ class MoexRemoteDataSource {
                 val security = requireResolvedSecurity(isin)
                 require(security.market == Market.BONDS) { "Security with ISIN $isin is not a bond" }
 
-                val response = MoexApi.apiService.getCurrentBondInfo(
+                val response = apiService.getCurrentBondInfo(
                     boardId = security.effectiveBoardId,
                     secId = security.secid,
                 )
@@ -99,7 +104,7 @@ class MoexRemoteDataSource {
                 val security = requireResolvedSecurity(isin)
                 require(security.market == Market.SHARES) { "Security with ISIN $isin is not a share" }
 
-                val response = MoexApi.apiService.getCurrentShareInfo(
+                val response = apiService.getCurrentShareInfo(
                     boardId = security.effectiveBoardId,
                     secId = security.secid,
                 )
@@ -124,7 +129,7 @@ class MoexRemoteDataSource {
         return when (market) {
             Market.SHARES -> {
                 runCatching {
-                    val response = MoexApi.apiService.getCurrentShareInfo(
+                    val response = apiService.getCurrentShareInfo(
                         boardId = boardId,
                         secId = secId,
                     )
@@ -144,7 +149,7 @@ class MoexRemoteDataSource {
 
             Market.BONDS -> {
                 runCatching {
-                    val response = MoexApi.apiService.getCurrentBondInfo(
+                    val response = apiService.getCurrentBondInfo(
                         boardId = boardId,
                         secId = secId,
                     )
@@ -166,7 +171,7 @@ class MoexRemoteDataSource {
 
     private suspend fun resolveSecurityByIsin(isin: String): AppResult<SecurityResponse> {
         return runCatching {
-            val response = MoexApi.apiService.getBaseInfoByIsin(isin = isin)
+            val response = apiService.getBaseInfoByIsin(isin = isin)
             require(response.isSuccessful) { "MOEX search request failed with code ${response.code()}" }
 
             val body = requireNotNull(response.body()) { "MOEX search response body is null" }

@@ -4,8 +4,11 @@ import com.moexmonitor.app.data.db.dao.SavedSecurityDao
 import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class SecuritiesLocalDataSource(val savedSecurityDao: SavedSecurityDao) {
+@Singleton
+class SecuritiesLocalDataSource @Inject constructor(private val savedSecurityDao: SavedSecurityDao) {
     suspend fun getAllStocks(): List<SavedSecurityEntity> {
         return withContext(Dispatchers.IO){savedSecurityDao.getAllStocks()}
     }

@@ -13,11 +13,14 @@ import com.moexmonitor.app.data.repository.mapper.ShareResponseResultToSavedSecu
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.util.result.AppResult
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class SecurityRepositoryImpl(
-    val moexRemoteDataSource: MoexRemoteDataSource,
-    val securitiesLocalDataSource: SecuritiesLocalDataSource,
-    val priceSnapshotLocalDataSource: PriceSnapshotLocalDataSource,
+@Singleton
+class SecurityRepositoryImpl @Inject constructor(
+    private val moexRemoteDataSource: MoexRemoteDataSource,
+    private val securitiesLocalDataSource: SecuritiesLocalDataSource,
+    private val priceSnapshotLocalDataSource: PriceSnapshotLocalDataSource,
 ) : SecurityRepository {
 
     override suspend fun addSecurityByIsin(isin: String): AppResult<Long> {
