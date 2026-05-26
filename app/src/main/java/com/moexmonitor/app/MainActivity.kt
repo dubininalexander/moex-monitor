@@ -13,42 +13,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.lifecycleScope
-import androidx.room.Room
-import com.moexmonitor.app.data.datasource.local.PriceSnapshotLocalDataSource
-import com.moexmonitor.app.data.datasource.local.SecuritiesLocalDataSource
-import com.moexmonitor.app.data.datasource.remote.MoexRemoteDataSource
-import com.moexmonitor.app.data.datasource.remote.StockResponseResult
 import com.moexmonitor.app.data.db.AppDatabase
-
-import com.moexmonitor.app.data.repository.SecurityRepositoryImpl
 import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.ui.theme.MoexMonitorTheme
 import com.moexmonitor.app.util.result.AppResult
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
-
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private lateinit var db: AppDatabase
-    private lateinit var repo : SecurityRepository
+    @Inject
+    lateinit var db: AppDatabase
+
+    @Inject
+    lateinit var repo: SecurityRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        db = Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "security_entities"
-        ).build()
-        repo = SecurityRepositoryImpl(MoexRemoteDataSource, SecuritiesLocalDataSource(db.savedSecurityDao()),
-            PriceSnapshotLocalDataSource(db.priceSnapshotDao()))
         enableEdgeToEdge()
         setContent {
             MoexMonitorTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Button(
                         onClick = { doSomeThing() },
-                        modifier = Modifier.padding(innerPadding)
+                        modifier = Modifier.padding(innerPadding),
                     ) {
                         Text(text = "Click me")
                     }
@@ -66,18 +57,19 @@ class MainActivity : ComponentActivity() {
                 repo.addSecurityByIsin(ISIN_OFZ)
 
                 val secList = repo.getSavedSecurities()
-                if(secList is AppResult.Success) {
+                if (secList is AppResult.Success) {
                     println("sec list ${secList.data}")
                 }
 
-                val listResult  = repo.refreshAllSecurities()
-                when(listResult) {
+                val listResult = repo.refreshAllSecurities()
+                when (listResult) {
                     is AppResult.Error -> {
                         println("Some error to refresh")
                     }
+
                     is AppResult.Success -> {
-                        for(item in listResult.data) {
-                            when(item) {
+                        for (item in listResult.data) {
+                            when (item) {
                                 is AppResult.Error -> {
                                     println("Some error to refresh")
                                 }

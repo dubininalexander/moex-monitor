@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 android {
@@ -53,7 +54,9 @@ dependencies {
     implementation(libs.com.squareup.retrofit2.converter)
     implementation(libs.androidx.room)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.com.google.dagger.hilt)
     ksp(libs.androidx.room.compiler)
+    ksp(libs.com.google.dagger.hilt.compiler)
 
     testImplementation("org.json:json:20250517")
     testImplementation(libs.junit)

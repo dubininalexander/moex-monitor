@@ -4,8 +4,11 @@ import com.moexmonitor.app.data.db.dao.PriceSnapshotDao
 import com.moexmonitor.app.data.db.entity.PriceSnapshotEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class PriceSnapshotLocalDataSource(private val priceSnapshotDao: PriceSnapshotDao) {
+@Singleton
+class PriceSnapshotLocalDataSource @Inject constructor(private val priceSnapshotDao: PriceSnapshotDao) {
     suspend fun insertNewPriceSnapshot(priceSnapshotEntity: PriceSnapshotEntity) {
         withContext(Dispatchers.IO){priceSnapshotDao.insertNewPriceSnapshot(priceSnapshotEntity)}
     }
