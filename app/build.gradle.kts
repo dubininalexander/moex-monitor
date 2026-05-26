@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    kotlin("plugin.serialization") version "2.0.21"
 }
 
 android {
@@ -55,6 +56,10 @@ dependencies {
     implementation(libs.androidx.room)
     implementation(libs.androidx.room.ktx)
     implementation(libs.com.google.dagger.hilt)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.navigation.navigation.ui)
+    implementation(libs.org.jetbrains.kotlinx.serialization)
+
     ksp(libs.androidx.room.compiler)
     ksp(libs.com.google.dagger.hilt.compiler)
 
