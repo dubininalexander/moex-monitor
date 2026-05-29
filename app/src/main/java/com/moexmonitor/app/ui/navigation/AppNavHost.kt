@@ -2,6 +2,7 @@ package com.moexmonitor.app.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,7 +20,9 @@ fun AppNavHost(
         modifier = modifier
     ){
         composable(route = WatchlistDestination.route) {
-            WatchlistScreen(onClickAddIsin = {navController.navigate(AddSecurityDestination.route)})
+            WatchlistScreen(onClickAddIsin = {navController.navigate(AddSecurityDestination.route)},
+                viewModel = hiltViewModel()
+            )
         }
 
         composable(route = AddSecurityDestination.route) {

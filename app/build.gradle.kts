@@ -59,6 +59,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.navigation.navigation.ui)
     implementation(libs.org.jetbrains.kotlinx.serialization)
+    implementation(libs.androidx.hilt.nav.compose)
 
     ksp(libs.androidx.room.compiler)
     ksp(libs.com.google.dagger.hilt.compiler)
