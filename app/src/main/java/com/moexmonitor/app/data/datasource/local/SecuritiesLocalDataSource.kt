@@ -3,6 +3,7 @@ package com.moexmonitor.app.data.datasource.local
 import com.moexmonitor.app.data.db.dao.SavedSecurityDao
 import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,6 +12,10 @@ import javax.inject.Singleton
 class SecuritiesLocalDataSource @Inject constructor(private val savedSecurityDao: SavedSecurityDao) {
     suspend fun getAllStocks(): List<SavedSecurityEntity> {
         return withContext(Dispatchers.IO){savedSecurityDao.getAllStocks()}
+    }
+
+    fun observeAllStocks(): Flow<List<SavedSecurityEntity>> {
+        return savedSecurityDao.observeAllStocks()
     }
 
     suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity? {

@@ -2,11 +2,14 @@ package com.moexmonitor.app.domain.repository
 
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.util.result.AppResult
+import kotlinx.coroutines.flow.Flow
 
 interface SecurityRepository {
     suspend fun addSecurityByIsin(isin: String): AppResult<Long>
 
     suspend fun getSavedSecurities(): AppResult<List<SavedSecurity>>
+
+    fun observeSavedSecurities(): Flow<List<SavedSecurity>>
 
     suspend fun getSavedSecurityByIsin(isin: String): AppResult<SavedSecurity>
 

@@ -2,7 +2,7 @@ package com.moexmonitor.app.ui.screen.watchlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.moexmonitor.app.domain.usecase.GetSavedSecuritiesUseCase
+import com.moexmonitor.app.domain.usecase.ObserveSavedSecuritiesUseCase
 import com.moexmonitor.app.domain.usecase.RefreshAllSecuritiesUseCase
 import com.moexmonitor.app.domain.usecase.RemoveSecurityUseCase
 import com.moexmonitor.app.util.result.AppResult
@@ -12,15 +12,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class WatchlistViewModel @Inject constructor(
-    private val getSavedSecuritiesUseCase: GetSavedSecuritiesUseCase,
     private val refreshAllSecuritiesUseCase: RefreshAllSecuritiesUseCase,
-    private val removeSecurityUseCase: RemoveSecurityUseCase
+    private val removeSecurityUseCase: RemoveSecurityUseCase,
+    private val observeSavedSecuritiesUseCase: ObserveSavedSecuritiesUseCase
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(WatchlistUiState())
     val uiState: StateFlow<WatchlistUiState> = _uiState.asStateFlow()
@@ -29,29 +31,32 @@ class WatchlistViewModel @Inject constructor(
     val uiEffect = _uiEffect.asSharedFlow()
 
     init {
-        _uiState.update { current -> current.copy(isInitialLoading = true) }
-
         viewModelScope.launch {
-            when (val newList = getSavedSecuritiesUseCase()) {
-                is AppResult.Success -> {
-                    _uiState.update { current ->
-                        current.copy(
-                            items = newList.data,
-                            isInitialLoading = false,
-                            errorMessage = null
-                        )
-                    }
-                }
+            val secFlow = observeSavedSecuritiesUseCase()
 
-                is AppResult.Error -> {
+            secFlow
+                .onStart {
+                    _uiState.update { current -> current.copy(isInitialLoading = true) }
+                }
+                .catch { error ->
                     _uiState.update { current ->
                         current.copy(
-                            errorMessage = newList.message,
-                            isInitialLoading = false
+                            errorMessage = error.message,
+                            isRefreshing = false,
+                            isInitialLoading = false,
                         )
                     }
                 }
-            }
+                .collect {
+                    _uiState.update { current ->
+                        current.copy(
+                            items = it,
+                            isInitialLoading = false,
+                            isRefreshing = false,
+                            errorMessage = null,
+                        )
+                    }
+                }
         }
     }
 
@@ -78,27 +83,7 @@ class WatchlistViewModel @Inject constructor(
                         }
 
                         is AppResult.Success -> {
-                            when (val newList = getSavedSecuritiesUseCase()) {
-                                is AppResult.Success -> {
-                                    _uiState.update { current ->
-                                        current.copy(
-                                            items = newList.data,
-                                            isRefreshing = false,
-                                            errorMessage = null,
-                                            lastRefreshAt = System.currentTimeMillis()
-                                        )
-                                    }
-                                }
 
-                                is AppResult.Error -> {
-                                    _uiState.update { current ->
-                                        current.copy(
-                                            errorMessage = newList.message,
-                                            isRefreshing = false
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }

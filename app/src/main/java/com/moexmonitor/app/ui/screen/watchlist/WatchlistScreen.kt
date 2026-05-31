@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.collectLatest
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -162,6 +165,9 @@ fun WatchlistScreen(
                                     price = item.lastPrice?.let { price ->
                                         String.format(Locale.US, "%.2f", price)
                                     },
+                                    updateTime = item.lastPriceUpdatedAt?.let { time ->
+                                        convertMillisToDateString(time)
+                                    },
                                     onClick = {
                                         viewModel.onAction(WatchlistUiAction.SecurityClicked(item.isin))
                                     }
@@ -175,11 +181,20 @@ fun WatchlistScreen(
     }
 }
 
+fun convertMillisToDateString(millis: Long): String {
+    val formatter = DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.getDefault())
+
+    return Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(formatter)
+}
+
 @Composable
 fun ItemCard(
     fullName: String,
     details: String,
     price: String?,
+    updateTime: String?,
     onClick: (() -> Unit)? = null
 ) {
     val cardModifier = if (onClick != null) {
@@ -231,6 +246,11 @@ fun ItemCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Text(
+                    text = updateTime ?: "—",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -240,5 +260,5 @@ fun ItemCard(
 @Preview
 @Composable
 fun ItemCardPreview() {
-    ItemCard("Full name", "some details", "100.23")
+    ItemCard("Full name", "some details", "100.23", "14:50")
 }

@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.moexmonitor.app.data.db.entity.PriceSnapshotEntity
+import kotlinx.coroutines.flow.Flow
 
 
 @Dao
@@ -28,6 +29,9 @@ interface PriceSnapshotDao {
 
     @Query(value = "SELECT * FROM price_snapshot")
     suspend fun getAllPriceSnapshots(): List<PriceSnapshotEntity>
+
+    @Query(value = "SELECT * FROM price_snapshot")
+    fun observeAllPriceSnapshots(): Flow<List<PriceSnapshotEntity>>
 
     @Delete
     suspend fun deletePriceSnapshot(priceSnapshotEntity: PriceSnapshotEntity)
