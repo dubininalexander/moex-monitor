@@ -1,19 +1,30 @@
 package com.moexmonitor.app.ui.screen.watchlist
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
@@ -76,7 +87,7 @@ fun WatchlistItemCard(
                 )
                 Text(
                     text = updateTime ?: "—",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -84,9 +95,54 @@ fun WatchlistItemCard(
     }
 }
 
+@Composable
+fun WatchlistItemCardWithSwipe(fullName: String,
+                               details: String,
+                               price: String?,
+                               updateTime: String?,
+                               modifier: Modifier = Modifier,
+                               onClick: (() -> Unit)? = null,
+                               onRemove: (() -> Unit)? = null,
+) {
+    val swipeToDismissBoxState = rememberSwipeToDismissBoxState(
+        initialValue = SwipeToDismissBoxValue.Settled)
+
+    LaunchedEffect(key1 = swipeToDismissBoxState.currentValue) {
+        if(swipeToDismissBoxState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+            onRemove?.invoke()
+        }
+    }
+
+    SwipeToDismissBox(
+        state = swipeToDismissBoxState,
+        modifier = modifier.fillMaxWidth(),
+        backgroundContent = {
+            when (swipeToDismissBoxState.dismissDirection) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Remove item",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Red)
+                            .wrapContentSize(Alignment.CenterEnd)
+                            .padding(12.dp),
+                        tint = Color.White
+                    )
+                }
+                SwipeToDismissBoxValue.Settled -> {}
+            }
+        }
+    ) {
+        WatchlistItemCard(fullName, details, price, updateTime, onClick)
+    }
+}
 
 @Preview
 @Composable
 fun WatchlistItemCardPreview() {
-    WatchlistItemCard("Full name", "some details", "100.23", "14:50")
+    WatchlistItemCard("Full name", "some details", "100.23", "01.06 14:50")
 }

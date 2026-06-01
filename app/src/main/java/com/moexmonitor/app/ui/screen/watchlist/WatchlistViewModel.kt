@@ -93,6 +93,20 @@ class WatchlistViewModel @Inject constructor(
                     _uiEffect.emit(WatchlistUiEffect.NavigateToSecurityDetails(action.isin))
                 }
             }
+
+            is WatchlistUiAction.RemoveClicked -> {
+                viewModelScope.launch {
+                    when(removeSecurityUseCase(action.isin)) {
+                        is AppResult.Success -> {
+                            _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Isin ${action.isin} removed"))
+                        }
+
+                        is AppResult.Error -> {
+                            _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Error during deleting"))
+                        }
+                    }
+                }
+            }
         }
     }
 }
