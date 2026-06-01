@@ -7,11 +7,15 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SavedSecurityDao {
     @Query("SELECT * FROM security_entities")
     suspend fun getAllStocks(): List<SavedSecurityEntity>
+
+    @Query("SELECT * FROM security_entities")
+    fun observeAllStocks(): Flow<List<SavedSecurityEntity>>
 
     @Query("SELECT * FROM security_entities WHERE isin = :isin")
     suspend fun getSecurityByIsin(isin: String): SavedSecurityEntity?

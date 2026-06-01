@@ -12,6 +12,9 @@ composeBom = "2026.05.01"
 retrofit = "3.0.0"
 room_version = "2.8.4"
 hilt = "2.59.2"
+hilt-nav ="1.3.0"
+nav_version = "2.9.8"
+ktSerialization = "1.11.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -35,8 +38,13 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room_version" }
 com-google-dagger-hilt = {group ="com.google.dagger", name="hilt-android", version.ref = "hilt"}
 com-google-dagger-hilt-compiler = {group="com.google.dagger", name ="hilt-android-compiler" , version.ref = "hilt"}
+androidx-hilt-nav-compose = {group = "androidx.hilt", name ="hilt-navigation-compose", version.ref = "hilt-nav"}
+#implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
-
+# Jetpack Compose integration
+androidx-navigation-compose ={group="androidx.navigation", name="navigation-compose", version.ref = "nav_version"}
+androidx-navigation-navigation-ui = {group = "androidx.navigation", name= "navigation-ui", version.ref = "nav_version"}
+org-jetbrains-kotlinx-serialization ={group="org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref="ktSerialization"}
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

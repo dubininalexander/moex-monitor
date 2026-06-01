@@ -13,6 +13,10 @@ import com.moexmonitor.app.data.repository.mapper.ShareResponseResultToSavedSecu
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.util.result.AppResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,6 +71,24 @@ class SecurityRepositoryImpl @Inject constructor(
         } catch (error: Throwable) {
             return AppResult.Error("Failed to get saved securitiesn", error)
         }
+    }
+
+    override fun observeSavedSecurities(): Flow<List<SavedSecurity>> {
+        val secFlow = securitiesLocalDataSource.observeAllStocks()
+        val priceFlow = priceSnapshotLocalDataSource.observeAllPriceSnapshots()
+
+        return secFlow.combine(priceFlow) { secItems, priceItems ->
+            val latestSnapshotsBySecurityId = priceItems
+                .groupBy { it.securityId }
+                .mapValues { (_, snapshots) ->
+                    snapshots.maxByOrNull { it.updatedAt }
+                }
+
+            secItems.map { entity ->
+                val lastPriceSnapshot = latestSnapshotsBySecurityId[entity.id]
+                SavedSecurityEntityToSavedSecurityMapper.map(entity, lastPriceSnapshot)
+            }
+        }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun getSavedSecurityByIsin(isin: String): AppResult<SavedSecurity> {
