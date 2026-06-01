@@ -43,6 +43,7 @@ fun WatchlistScreen(
             onSecurityClick = { isin ->
                 viewModel.onAction(WatchlistUiAction.SecurityClicked(isin))
             },
+            onRemove = {viewModel.onAction(WatchlistUiAction.RemoveClicked(it))}
         )
     }
 }

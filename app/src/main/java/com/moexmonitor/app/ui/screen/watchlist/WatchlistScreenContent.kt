@@ -32,7 +32,8 @@ fun WatchlistScreenContent(
     uiState: WatchlistUiState,
     onAddClick: () -> Unit,
     onRefreshClick: () -> Unit,
-    onSecurityClick: (String) -> Unit
+    onSecurityClick: (String) -> Unit,
+    onRemove: ((String) -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -130,7 +131,7 @@ fun WatchlistScreenContent(
                             items = uiState.items,
                             key = { it.isin }
                         ) { item ->
-                            WatchlistItemCard(
+                            WatchlistItemCardWithSwipe(
                                 fullName = item.fullName,
                                 details = item.isin,
                                 price = item.lastPrice?.let { price ->
@@ -141,7 +142,8 @@ fun WatchlistScreenContent(
                                 },
                                 onClick = {
                                     onSecurityClick(item.isin)
-                                }
+                                },
+                                onRemove = {if(onRemove != null) onRemove(item.isin)}
                             )
                         }
                     }

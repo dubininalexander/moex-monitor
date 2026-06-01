@@ -4,4 +4,5 @@ sealed interface WatchlistUiAction {
     object AddClicked : WatchlistUiAction
     object RefreshClicked : WatchlistUiAction
     data class SecurityClicked(val isin: String) : WatchlistUiAction
+    data class RemoveClicked(val isin: String) : WatchlistUiAction
 }
