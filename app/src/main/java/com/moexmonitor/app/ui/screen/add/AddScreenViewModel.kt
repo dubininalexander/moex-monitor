@@ -5,10 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.moexmonitor.app.domain.usecase.AddSecurityByIsinUseCase
 import com.moexmonitor.app.util.result.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,16 +26,53 @@ class AddScreenViewModel @Inject constructor(
 
     fun onAction(action: AddScreenUiAction) {
         when(action) {
-            is AddScreenUiAction.SaveIsinButtonClicked -> {
+            is AddScreenUiAction.IsinChanged -> {
+                _uiState.update { current ->
+                    current.copy(
+                        enteredIsin = action.value,
+                        errorMessage = null
+                    )
+                }
+            }
+
+            AddScreenUiAction.SaveClicked -> {
+                val normalizedIsin = _uiState.value.enteredIsin.trim().uppercase()
+                if (normalizedIsin.isBlank()) {
+                    val message = "Enter ISIN before saving"
+                    _uiState.update { current ->
+                        current.copy(
+                            errorMessage = message,
+                            enteredIsin = normalizedIsin,
+                            isSaving = false
+                        )
+                    }
+                    viewModelScope.launch {
+                        _uiEffect.emit(AddScreenUiEffect.IsinSavedError(message))
+                    }
+                    return
+                }
+
                 _uiState.update { current -> current.copy(isSaving = true, errorMessage = null) }
                 viewModelScope.launch {
-                    when(val result = addSecurityByIsinUseCase(action.isin)){
+                    when(val result = addSecurityByIsinUseCase(normalizedIsin)){
                         is AppResult.Error -> {
-                            _uiState.update { current -> current.copy(isSaving = false, errorMessage = result.message) }
+                            _uiState.update {
+                                current -> current.copy(
+                                    isSaving = false,
+                                    errorMessage = result.message,
+                                    enteredIsin = normalizedIsin
+                                )
+                            }
                             _uiEffect.emit(AddScreenUiEffect.IsinSavedError(result.message))
                         }
                         is AppResult.Success -> {
-                            _uiState.update { current -> current.copy(isSaving = false, errorMessage = null) }
+                            _uiState.update {
+                                current -> current.copy(
+                                    isSaving = false,
+                                    errorMessage = null,
+                                    enteredIsin = normalizedIsin
+                                )
+                            }
                             _uiEffect.emit(AddScreenUiEffect.IsinSavedSucessefully("Saved sucessfully"))
                         }
                     }
