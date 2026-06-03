@@ -18,4 +18,6 @@ interface SecurityRepository {
     suspend fun refreshSecurity(isin: String): AppResult<SavedSecurity>
 
     suspend fun refreshAllSecurities(): AppResult<List<AppResult<SavedSecurity>>>
+
+    suspend fun getSecuritiesCount() : AppResult<Long>
 }

@@ -10,13 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moexmonitor.app.ui.screen.watchlist.WatchlistUiAction.SmartRefreshClicked
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun WatchlistScreen(
     onClickAddIsin: () -> Unit = {},
     onOpenSecurityDetails: (String) -> Unit = {},
-    viewModel: WatchlistViewModel = hiltViewModel()
+    viewModel: WatchlistViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -25,7 +26,10 @@ fun WatchlistScreen(
         viewModel.uiEffect.collectLatest { effect ->
             when (effect) {
                 WatchlistUiEffect.NavigateToAddSecurity -> onClickAddIsin()
-                is WatchlistUiEffect.NavigateToSecurityDetails -> onOpenSecurityDetails(effect.isin)
+                is WatchlistUiEffect.NavigateToSecurityDetails -> {
+                    onOpenSecurityDetails(effect.isin)
+                }
+
                 is WatchlistUiEffect.ShowSnackbar -> snackbarHostState.showSnackbar(effect.message)
             }
         }
@@ -39,11 +43,11 @@ fun WatchlistScreen(
             innerPadding = innerPadding,
             uiState = uiState,
             onAddClick = { viewModel.onAction(WatchlistUiAction.AddClicked) },
-            onRefreshClick = { viewModel.onAction(WatchlistUiAction.RefreshClicked) },
             onSecurityClick = { isin ->
                 viewModel.onAction(WatchlistUiAction.SecurityClicked(isin))
             },
-            onRemove = {viewModel.onAction(WatchlistUiAction.RemoveClicked(it))}
+            onRemove = { viewModel.onAction(WatchlistUiAction.RemoveClicked(it)) },
+            onSmartRefresh = { viewModel.onAction(SmartRefreshClicked) },
         )
     }
 }
