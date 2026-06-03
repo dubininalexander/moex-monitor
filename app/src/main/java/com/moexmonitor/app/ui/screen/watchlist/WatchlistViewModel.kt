@@ -1,12 +1,17 @@
 package com.moexmonitor.app.ui.screen.watchlist
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moexmonitor.app.domain.usecase.ObserveSavedSecuritiesUseCase
-import com.moexmonitor.app.domain.usecase.RefreshAllSecuritiesUseCase
 import com.moexmonitor.app.domain.usecase.RemoveSecurityUseCase
+import com.moexmonitor.app.domain.usecase.SmartRefreshSecuritiesUseCases
+import com.moexmonitor.app.domain.usecase.SmartRefreshSessionStatus
 import com.moexmonitor.app.util.result.AppResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,15 +25,22 @@ import javax.inject.Inject
 
 @HiltViewModel
 class WatchlistViewModel @Inject constructor(
-    private val refreshAllSecuritiesUseCase: RefreshAllSecuritiesUseCase,
     private val removeSecurityUseCase: RemoveSecurityUseCase,
-    private val observeSavedSecuritiesUseCase: ObserveSavedSecuritiesUseCase
+    private val observeSavedSecuritiesUseCase: ObserveSavedSecuritiesUseCase,
+    private val smartRefreshSecuritiesUseCases: SmartRefreshSecuritiesUseCases
 ) : ViewModel() {
+    private companion object {
+        const val SMART_REFRESH_STATUS_HIDE_DELAY_MS = 3_000L
+    }
+
     private val _uiState = MutableStateFlow(WatchlistUiState())
     val uiState: StateFlow<WatchlistUiState> = _uiState.asStateFlow()
 
     private val _uiEffect = MutableSharedFlow<WatchlistUiEffect>()
     val uiEffect = _uiEffect.asSharedFlow()
+
+    private var smartRefreshJob: Job? = null
+    private var smartRefreshStatusHideJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -42,7 +54,6 @@ class WatchlistViewModel @Inject constructor(
                     _uiState.update { current ->
                         current.copy(
                             errorMessage = error.message,
-                            isRefreshing = false,
                             isInitialLoading = false,
                         )
                     }
@@ -52,7 +63,6 @@ class WatchlistViewModel @Inject constructor(
                         current.copy(
                             items = it,
                             isInitialLoading = false,
-                            isRefreshing = false,
                             errorMessage = null,
                         )
                     }
@@ -68,26 +78,6 @@ class WatchlistViewModel @Inject constructor(
                 }
             }
 
-            WatchlistUiAction.RefreshClicked -> {
-                _uiState.update { current -> current.copy(isRefreshing = true) }
-
-                viewModelScope.launch {
-                    when (val itemsResult = refreshAllSecuritiesUseCase()) {
-                        is AppResult.Error -> {
-                            _uiState.update { current ->
-                                current.copy(
-                                    errorMessage = itemsResult.message,
-                                    isRefreshing = false
-                                )
-                            }
-                        }
-
-                        is AppResult.Success -> {
-
-                        }
-                    }
-                }
-            }
             is WatchlistUiAction.SecurityClicked -> {
                 viewModelScope.launch {
                     _uiEffect.emit(WatchlistUiEffect.NavigateToSecurityDetails(action.isin))
@@ -95,16 +85,152 @@ class WatchlistViewModel @Inject constructor(
             }
 
             is WatchlistUiAction.RemoveClicked -> {
-                viewModelScope.launch {
-                    when(removeSecurityUseCase(action.isin)) {
-                        is AppResult.Success -> {
-                            _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Isin ${action.isin} removed"))
+                removeHandle(action)
+            }
+
+            is WatchlistUiAction.SmartRefreshClicked -> {
+                smartRefreshHandle()
+            }
+        }
+    }
+
+    private fun smartRefreshHandle() {
+        if (smartRefreshJob?.isActive == true) {
+            smartRefreshJob?.cancel(CancellationException("Canceled by user"))
+            updateSmartRefreshUiState(
+                sessionStatus = null,
+                text = "Canceled",
+                autoHide = true
+            )
+            viewModelScope.launch {
+                _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Smart refresh canceled"))
+            }
+
+            return
+        }
+        smartRefreshJob = viewModelScope.launch {
+            try {
+                val smartFlow = smartRefreshSecuritiesUseCases()
+                smartFlow.collect { status ->
+                    when (status) {
+                        is SmartRefreshSessionStatus.Started -> {
+                            updateSmartRefreshUiState(
+                                sessionStatus = status,
+                                text = "Started...",
+                                errorMessage = null
+                            )
                         }
 
-                        is AppResult.Error -> {
-                            _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Error during deleting"))
+                        is SmartRefreshSessionStatus.InProgress -> {
+                            val statusText =
+                                "In progress: ${status.completedCount}/${status.totalCount}"
+                            updateSmartRefreshUiState(
+                                sessionStatus = status,
+                                text = statusText,
+                                errorMessage = null
+                            )
+                        }
+
+                        is SmartRefreshSessionStatus.Finished -> {
+                            val statusText = if (status.failedCount == 0L) {
+                                "Finished successfully"
+                            } else {
+                                "Finished with errors: ${status.failedCount}/${status.totalCount}"
+                            }
+                            updateSmartRefreshUiState(
+                                sessionStatus = status,
+                                text = statusText,
+                                errorMessage = null,
+                                autoHide = true
+                            )
+                        }
+
+                        is SmartRefreshSessionStatus.Failed -> {
+                            val statusText = "Failed: ${status.message}"
+                            updateSmartRefreshUiState(
+                                sessionStatus = status,
+                                text = statusText,
+                                errorMessage = status.message,
+                                autoHide = true
+                            )
+                            _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Error during smart refresh"))
                         }
                     }
+                }
+            } catch (c: CancellationException) {
+                Log.e("mmm", "VM: CancellationException during collect")
+                throw c
+            } catch (ex: Throwable) {
+                Log.e("mmm", "VM: Throwable during collect")
+                val statusText = ex.message ?: "Unexpected error during smart refresh"
+                updateSmartRefreshUiState(
+                    sessionStatus = null,
+                    text = statusText,
+                    errorMessage = ex.message,
+                    autoHide = true
+                )
+                _uiEffect.emit(
+                    WatchlistUiEffect.ShowSnackbar("Unexpected error during smart refresh")
+                )
+            } finally {
+                smartRefreshJob = null
+            }
+        }
+    }
+
+    private fun updateSmartRefreshUiState(
+        sessionStatus: SmartRefreshSessionStatus?,
+        text: String?,
+        errorMessage: String? = null,
+        autoHide: Boolean = false
+    ) {
+        smartRefreshStatusHideJob?.cancel()
+        smartRefreshStatusHideJob = null
+
+        _uiState.update { current ->
+            current.copy(
+                errorMessage = errorMessage,
+                smartRefreshSessionStatus = sessionStatus,
+                smartRefreshStatusMessage = text
+            )
+        }
+
+        if (autoHide) {
+            scheduleSmartRefreshStatusHide()
+        }
+    }
+
+    private fun scheduleSmartRefreshStatusHide() {
+        smartRefreshStatusHideJob?.cancel()
+        smartRefreshStatusHideJob = viewModelScope.launch {
+            delay(SMART_REFRESH_STATUS_HIDE_DELAY_MS)
+            _uiState.update { current ->
+                if (
+                    current.smartRefreshSessionStatus is SmartRefreshSessionStatus.Started ||
+                    current.smartRefreshSessionStatus is SmartRefreshSessionStatus.InProgress
+                ) {
+                    current
+                } else {
+                    current.copy(
+                        smartRefreshSessionStatus = null,
+                        smartRefreshStatusMessage = null
+                    )
+                }
+            }
+            smartRefreshStatusHideJob = null
+        }
+    }
+
+    private fun removeHandle(action: WatchlistUiAction.RemoveClicked) {
+        viewModelScope.launch {
+            when (removeSecurityUseCase(action.isin)) {
+                is AppResult.Success -> {
+                    _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Isin ${action.isin} removed"))
+                }
+
+                is AppResult.Error -> {
+                    _uiEffect.emit(WatchlistUiEffect.ShowSnackbar("Error during deleting"))
+
                 }
             }
         }

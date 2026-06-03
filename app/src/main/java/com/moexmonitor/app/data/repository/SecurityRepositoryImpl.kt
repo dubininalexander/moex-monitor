@@ -7,12 +7,13 @@ import com.moexmonitor.app.data.datasource.local.SecuritiesLocalDataSource
 import com.moexmonitor.app.data.datasource.remote.MoexRemoteDataSource
 import com.moexmonitor.app.data.datasource.remote.StockResponseResult
 import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
-import com.moexmonitor.app.data.repository.mapper.SavedSecurityEntityToSavedSecurityMapper
 import com.moexmonitor.app.data.repository.mapper.BondResponseResultToSavedSecurityEntityMapper
+import com.moexmonitor.app.data.repository.mapper.SavedSecurityEntityToSavedSecurityMapper
 import com.moexmonitor.app.data.repository.mapper.ShareResponseResultToSavedSecurityEntityMapper
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.util.result.AppResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -28,7 +29,7 @@ class SecurityRepositoryImpl @Inject constructor(
 ) : SecurityRepository {
 
     override suspend fun addSecurityByIsin(isin: String): AppResult<Long> {
-        return runCatching {
+        return try {
             val savedStocksCount = securitiesLocalDataSource.getSecuritiesCount()
             if (savedStocksCount >= 50) {
                 return AppResult.Error("Number of securities reached limit, 50 items")
@@ -54,7 +55,9 @@ class SecurityRepositoryImpl @Inject constructor(
                     }
                 }
             }
-        }.getOrElse { error ->
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
             AppResult.Error("Failed to add security by ISIN $isin", error)
         }
     }
@@ -68,6 +71,8 @@ class SecurityRepositoryImpl @Inject constructor(
             }
 
             return AppResult.Success(savedSecurities)
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             return AppResult.Error("Failed to get saved securitiesn", error)
         }
@@ -98,6 +103,8 @@ class SecurityRepositoryImpl @Inject constructor(
 
             val price = priceSnapshotLocalDataSource.getPriceSnapshot(sec.id)
             return AppResult.Success(SavedSecurityEntityToSavedSecurityMapper.map(sec, price))
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             return AppResult.Error("Failed to get security by isin:$isin", error)
         }
@@ -111,6 +118,8 @@ class SecurityRepositoryImpl @Inject constructor(
             } else {
                 AppResult.Success(count)
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             return AppResult.Error("Failed to remove security by isin:$isin", error)
         }
@@ -130,6 +139,7 @@ class SecurityRepositoryImpl @Inject constructor(
                     )
                 }
             }
+
             when (
                 val newValue = moexRemoteDataSource.getStockInfoByBoardIdAndSecId(
                     market,
@@ -139,8 +149,13 @@ class SecurityRepositoryImpl @Inject constructor(
             ) {
                 is AppResult.Success -> {
                     return when (val result = newValue.data) {
-                        is StockResponseResult.ShareResponseResult -> handleShareRefresh(sec, result)
-                        is StockResponseResult.BondResponseResult -> handleBondRefresh(sec, result)
+                        is StockResponseResult.ShareResponseResult -> {
+                            handleShareRefresh(sec, result)
+                        }
+
+                        is StockResponseResult.BondResponseResult -> {
+                            handleBondRefresh(sec, result)
+                        }
                     }
                 }
 
@@ -151,6 +166,8 @@ class SecurityRepositoryImpl @Inject constructor(
                     )
                 }
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             return AppResult.Error("Failed to refresh security with isin:$isin", error)
         }
@@ -171,11 +188,16 @@ class SecurityRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getSecuritiesCount(): AppResult<Long> {
+        return AppResult.Success(securitiesLocalDataSource.getSecuritiesCount())
+    }
+
     private suspend fun handleShareRefresh(
         savedSecurityEntity: SavedSecurityEntity,
         shareResult: StockResponseResult.ShareResponseResult,
     ): AppResult<SavedSecurity> {
-        val existingSnapshot = priceSnapshotLocalDataSource.getPriceSnapshot(savedSecurityEntity.id)
+        val existingSnapshot =
+            priceSnapshotLocalDataSource.getPriceSnapshot(savedSecurityEntity.id)
         val newSnapshot = ShareResponseResultToSavedSecurityEntityMapper.mapToPriceSnapshotEntity(
             securityId = savedSecurityEntity.id,
             result = shareResult,
@@ -184,7 +206,9 @@ class SecurityRepositoryImpl @Inject constructor(
         if (existingSnapshot == null) {
             priceSnapshotLocalDataSource.insertNewPriceSnapshot(newSnapshot)
         } else {
-            priceSnapshotLocalDataSource.updatePriceSnapshot(newSnapshot.copy(id = existingSnapshot.id))
+            priceSnapshotLocalDataSource.updatePriceSnapshot(
+                newSnapshot.copy(id = existingSnapshot.id)
+            )
         }
 
         val latestSnapshot =
@@ -199,7 +223,8 @@ class SecurityRepositoryImpl @Inject constructor(
         savedSecurityEntity: SavedSecurityEntity,
         bondResult: StockResponseResult.BondResponseResult,
     ): AppResult<SavedSecurity> {
-        val existingSnapshot = priceSnapshotLocalDataSource.getPriceSnapshot(savedSecurityEntity.id)
+        val existingSnapshot =
+            priceSnapshotLocalDataSource.getPriceSnapshot(savedSecurityEntity.id)
         val newSnapshot = BondResponseResultToSavedSecurityEntityMapper.mapToPriceSnapshotEntity(
             securityId = savedSecurityEntity.id,
             result = bondResult,
@@ -208,7 +233,9 @@ class SecurityRepositoryImpl @Inject constructor(
         if (existingSnapshot == null) {
             priceSnapshotLocalDataSource.insertNewPriceSnapshot(newSnapshot)
         } else {
-            priceSnapshotLocalDataSource.updatePriceSnapshot(newSnapshot.copy(id = existingSnapshot.id))
+            priceSnapshotLocalDataSource.updatePriceSnapshot(
+                newSnapshot.copy(id = existingSnapshot.id)
+            )
         }
 
         val latestSnapshot =
@@ -228,13 +255,15 @@ class SecurityRepositoryImpl @Inject constructor(
             return AppResult.Error("Failed to insert security into local database")
         }
 
-        runCatching {
+        try {
             val priceItem = ShareResponseResultToSavedSecurityEntityMapper.mapToPriceSnapshotEntity(
                 securityId = newSecId,
                 result = shareResult,
             )
             priceSnapshotLocalDataSource.insertNewPriceSnapshot(priceItem)
-        }.onFailure { error ->
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
             Log.w(
                 TAG,
                 "Security was saved, but initial share snapshot was not saved for ISIN ${shareResult.shareResponse.isin}",
@@ -254,13 +283,15 @@ class SecurityRepositoryImpl @Inject constructor(
             return AppResult.Error("Failed to insert security into local database")
         }
 
-        runCatching {
+        try {
             val priceItem = BondResponseResultToSavedSecurityEntityMapper.mapToPriceSnapshotEntity(
                 securityId = newSecId,
                 result = bondResult,
             )
             priceSnapshotLocalDataSource.insertNewPriceSnapshot(priceItem)
-        }.onFailure { error ->
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
             Log.w(
                 TAG,
                 "Security was saved, but initial bond snapshot was not saved for ISIN ${bondResult.bondResponse.isin}",

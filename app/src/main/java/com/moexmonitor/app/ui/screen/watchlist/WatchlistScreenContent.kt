@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moexmonitor.app.domain.models.SavedSecurity
+import com.moexmonitor.app.domain.usecase.SmartRefreshSessionStatus
 import com.moexmonitor.app.util.convertMillisToDateString
 import java.util.Locale
 
@@ -31,10 +32,16 @@ fun WatchlistScreenContent(
     innerPadding: PaddingValues,
     uiState: WatchlistUiState,
     onAddClick: () -> Unit,
-    onRefreshClick: () -> Unit,
     onSecurityClick: (String) -> Unit,
     onRemove: ((String) -> Unit)? = null,
+    onSmartRefresh: (() -> Unit)? = null,
 ) {
+    val isSmartRefreshing = when (uiState.smartRefreshSessionStatus) {
+        is SmartRefreshSessionStatus.Started,
+        is SmartRefreshSessionStatus.InProgress -> true
+        else -> false
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -67,17 +74,41 @@ fun WatchlistScreenContent(
                 }
 
                 Button(
-                    onClick = { onRefreshClick() },
+                    onClick = { onSmartRefresh?.invoke() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    )
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
                 ) {
-                    Text(text = "Refresh")
+                    when (uiState.smartRefreshSessionStatus) {
+                        is SmartRefreshSessionStatus.Started -> {
+                            Text(text = "Cancel")
+                        }
+
+                        is SmartRefreshSessionStatus.InProgress -> {
+                            Text(text = "Cancel")
+                        }
+
+                        is SmartRefreshSessionStatus.Finished -> {
+                            Text(text = "Smart")
+                        }
+
+                        is SmartRefreshSessionStatus.Failed -> {
+                            Text(text = "Smart")
+                        }
+
+                        else -> {
+                            Text(text = "Smart")
+                        }
+                    }
                 }
             }
 
-            if (uiState.isRefreshing) {
+            if (uiState.smartRefreshStatusMessage != null) {
+                Text(text = uiState.smartRefreshStatusMessage)
+            }
+
+            if (isSmartRefreshing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,
@@ -143,7 +174,11 @@ fun WatchlistScreenContent(
                                 onClick = {
                                     onSecurityClick(item.isin)
                                 },
-                                onRemove = {if(onRemove != null) onRemove(item.isin)}
+                                onRemove = {
+                                    if (onRemove != null) {
+                                        onRemove(item.isin)
+                                    }
+                                },
                             )
                         }
                     }
@@ -160,12 +195,10 @@ fun PreviewInitialLoadingScreen() {
         innerPadding = PaddingValues(0.dp),
         uiState = WatchlistUiState(
             isInitialLoading = true,
-            isRefreshing = false,
             items = emptyList(),
             errorMessage = null,
         ),
         onAddClick = { },
-        onRefreshClick = {},
         onSecurityClick = {},
     )
 }
@@ -177,12 +210,11 @@ fun PreviewRefreshScreen() {
         innerPadding = PaddingValues(0.dp),
         uiState = WatchlistUiState(
             isInitialLoading = false,
-            isRefreshing = true,
+            smartRefreshSessionStatus = SmartRefreshSessionStatus.Started(totalCount = 2),
             items = emptyList(),
             errorMessage = null,
         ),
         onAddClick = { },
-        onRefreshClick = {},
         onSecurityClick = {},
     )
 }
@@ -194,7 +226,6 @@ fun PreviewWithListScreen() {
         innerPadding = PaddingValues(0.dp),
         uiState = WatchlistUiState(
             isInitialLoading = false,
-            isRefreshing = false,
             items = listOf(
                 getTestSavedSecurityItem("RUblablaIsin", "Сбер бла бла"),
                 getTestSavedSecurityItem("RU ofz isin", "ОФЗ бла бла"),
@@ -202,7 +233,6 @@ fun PreviewWithListScreen() {
             errorMessage = null,
         ),
         onAddClick = { },
-        onRefreshClick = {},
         onSecurityClick = {},
     )
 }
