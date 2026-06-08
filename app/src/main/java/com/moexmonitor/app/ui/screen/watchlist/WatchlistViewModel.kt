@@ -91,7 +91,20 @@ class WatchlistViewModel @Inject constructor(
             is WatchlistUiAction.SmartRefreshClicked -> {
                 smartRefreshHandle()
             }
+
+            is WatchlistUiAction.FilterSelected -> {
+                handleFilterAction(action.filter)
+            }
         }
+    }
+
+    private fun handleFilterAction(selectFilter: WatchlistSelectFilter) {
+        // if user click same filter just ignore
+        if(_uiState.value.toolbarUiState.selectedFilter == selectFilter) return
+
+        _uiState.update { current -> current.copy(
+            toolbarUiState = WatchlistToolbarUiState(selectFilter)
+        ) }
     }
 
     private fun smartRefreshHandle() {
@@ -190,8 +203,7 @@ class WatchlistViewModel @Inject constructor(
         _uiState.update { current ->
             current.copy(
                 errorMessage = errorMessage,
-                smartRefreshSessionStatus = sessionStatus,
-                smartRefreshStatusMessage = text
+                smartRefreshSessionState = SmartRefreshSessionState(sessionStatus, text),
             )
         }
 
@@ -206,14 +218,13 @@ class WatchlistViewModel @Inject constructor(
             delay(SMART_REFRESH_STATUS_HIDE_DELAY_MS)
             _uiState.update { current ->
                 if (
-                    current.smartRefreshSessionStatus is SmartRefreshSessionStatus.Started ||
-                    current.smartRefreshSessionStatus is SmartRefreshSessionStatus.InProgress
+                    current.smartRefreshSessionState.smartRefreshSessionStatus is SmartRefreshSessionStatus.Started ||
+                    current.smartRefreshSessionState.smartRefreshSessionStatus is SmartRefreshSessionStatus.InProgress
                 ) {
                     current
                 } else {
                     current.copy(
-                        smartRefreshSessionStatus = null,
-                        smartRefreshStatusMessage = null
+                        smartRefreshSessionState = SmartRefreshSessionState(null, null),
                     )
                 }
             }

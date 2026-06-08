@@ -48,6 +48,7 @@ fun WatchlistScreen(
             },
             onRemove = { viewModel.onAction(WatchlistUiAction.RemoveClicked(it)) },
             onSmartRefresh = { viewModel.onAction(SmartRefreshClicked) },
+            onFilterSelected = {viewModel.onAction(WatchlistUiAction.FilterSelected(it))},
         )
     }
 }
