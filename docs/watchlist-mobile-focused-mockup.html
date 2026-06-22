@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOEX Monitor - Watchlist Mobile Focused Mockup</title>
+  <style>
+    :root {
+      --blue: #2563eb;
+      --cyan: #22c7d6;
+      --green: #17c964;
+      --error: #ff5a65;
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-2: #edf2fb;
+      --surface-3: #e4ebf7;
+      --text: #111827;
+      --text-2: #5b6472;
+      --border: #d7dfec;
+      --shadow: 0 18px 40px rgba(11, 18, 32, 0.12);
+      --radius-xl: 26px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top, rgba(37, 99, 235, 0.1), transparent 32%),
+        linear-gradient(180deg, #eef4ff 0%, #f8fbff 100%);
+      padding: 22px 12px 40px;
+    }
+
+    .page {
+      max-width: 940px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .note {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(215, 223, 236, 0.9);
+      box-shadow: var(--shadow);
+    }
+
+    .note strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .note span {
+      display: block;
+      color: var(--text-2);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .screens {
+      display: grid;
+      grid-template-columns: minmax(300px, 410px) minmax(300px, 1fr);
+      gap: 18px;
+      align-items: start;
+      justify-content: center;
+    }
+
+    .screen-block {
+      display: grid;
+      gap: 10px;
+      justify-items: center;
+    }
+
+    .screen-title {
+      padding: 0 8px;
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .screen-title strong {
+      font-size: 15px;
+    }
+
+    .screen-title span {
+      color: var(--text-2);
+      font-size: 12px;
+    }
+
+    .phone {
+      width: 100%;
+      max-width: 390px;
+      border-radius: 34px;
+      background: linear-gradient(180deg, #243042, #121826);
+      padding: 10px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+    }
+
+    .screen {
+      min-height: 844px;
+      border-radius: 26px;
+      overflow: hidden;
+      position: relative;
+      background: var(--bg);
+      display: grid;
+      grid-template-rows: auto auto auto 1fr;
+      gap: 12px;
+      padding: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+    }
+
+    .title-wrap p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .icon-cluster {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      box-shadow: 0 10px 24px rgba(17, 24, 39, 0.05);
+      cursor: pointer;
+    }
+
+    .active-filters {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+
+    .active-filters::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .chip .x {
+      color: var(--text-2);
+      margin-left: 6px;
+    }
+
+    .refresh {
+      background: linear-gradient(135deg, rgba(34, 199, 214, 0.12), rgba(37, 99, 235, 0.09));
+      border: 1px solid rgba(37, 99, 235, 0.14);
+      border-radius: var(--radius-lg);
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .refresh strong {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 2px;
+    }
+
+    .refresh span {
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .badge {
+      flex: 0 0 auto;
+      padding: 7px 9px;
+      border-radius: 999px;
+      background: rgba(23, 201, 100, 0.14);
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .list {
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    .group {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 12px;
+      box-shadow: 0 10px 24px rgba(17, 24, 39, 0.05);
+    }
+
+    .group-head {
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .group-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      padding: 5px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    .tag.shares {
+      color: var(--blue);
+      background: rgba(37, 99, 235, 0.12);
+    }
+
+    .tag.bonds {
+      color: var(--cyan);
+      background: rgba(34, 199, 214, 0.14);
+    }
+
+    .group-title strong {
+      font-size: 14px;
+    }
+
+    .group-title span.meta {
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      border-radius: 16px;
+      padding: 11px;
+    }
+
+    .card + .card { margin-top: 9px; }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .name strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 1px;
+    }
+
+    .name span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-2);
+    }
+
+    .price {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .price strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 1px;
+    }
+
+    .gain {
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .loss {
+      color: var(--error);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .fab {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      border: none;
+      background: #111827;
+      color: white;
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      line-height: 1;
+      box-shadow: 0 16px 28px rgba(17, 24, 39, 0.26);
+      cursor: pointer;
+    }
+
+    .sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--surface);
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      padding: 10px 14px 14px;
+      box-shadow: 0 -8px 32px rgba(17, 24, 39, 0.12);
+      transform: translateY(0);
+      transition: transform 180ms ease, opacity 180ms ease;
+      z-index: 3;
+    }
+
+    .handle {
+      width: 56px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      margin: 3px auto 10px;
+    }
+
+    .sheet h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+
+    .sheet-group {
+      margin-bottom: 10px;
+    }
+
+    .sheet-group strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .options {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .option {
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      border-radius: 11px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .option.active {
+      background: linear-gradient(135deg, var(--blue), #4f86ff);
+      color: white;
+      border-color: transparent;
+    }
+
+    .cta-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, var(--cyan), #45d8e3);
+      border-color: transparent;
+      color: #06111e;
+    }
+
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 18, 32, 0.16);
+      z-index: 2;
+      transition: opacity 180ms ease;
+    }
+
+    .hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .sheet.hidden {
+      transform: translateY(28px);
+    }
+
+    .collapsed {
+      display: none;
+    }
+
+    .toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 88px;
+      border-radius: 13px;
+      background: #111827;
+      color: white;
+      font-size: 12px;
+      padding: 11px 12px;
+      box-shadow: 0 12px 24px rgba(17, 24, 39, 0.2);
+      z-index: 4;
+      transition: opacity 180ms ease;
+    }
+
+    .proto-panel {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(215, 223, 236, 0.9);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .proto-panel h2 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .proto-panel p {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .flow-step {
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      border-radius: 999px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .flow-step.active {
+      background: linear-gradient(135deg, var(--blue), #4f86ff);
+      color: white;
+      border-color: transparent;
+    }
+
+    .arrow {
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .state-note {
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      border-radius: 14px;
+      padding: 10px;
+      font-size: 12px;
+      color: var(--text-2);
+      line-height: 1.35;
+    }
+
+    .state-note strong {
+      color: var(--text);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .log {
+      border: 1px solid var(--border);
+      background: #f9fbff;
+      border-radius: 14px;
+      padding: 10px;
+      min-height: 72px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-2);
+    }
+
+    @media (max-width: 840px) {
+      .screens { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="note">
+      <strong>Focused mobile layout</strong>
+      <span>Концепт для среднего телефона: минимум верхнего UI, список на первом плане, добавление через FAB, обновление через pull-to-refresh, а фильтры - в bottom sheet.</span>
+    </div>
+
+    <section class="screens">
+      <div class="screen-block">
+        <div class="screen-title">
+          <strong>Интерактивный экран</strong>
+          <span id="stateLabel">state: home</span>
+        </div>
+
+        <div class="phone">
+          <div class="screen" id="watchlistScreen">
+            <div class="topbar">
+              <div class="title-wrap">
+                <h1>Watchlist</h1>
+                <p id="subtitle">18 инструментов · updated 2 min ago</p>
+              </div>
+              <div class="icon-cluster">
+                <button class="icon-btn" id="searchBtn" aria-label="toggle search">&#128269;</button>
+                <button class="icon-btn" id="filterBtn" aria-label="open filters">&#9776;</button>
+                <button class="icon-btn" id="menuBtn" aria-label="more">&#8942;</button>
+              </div>
+            </div>
+
+            <div class="active-filters" id="activeFilters" aria-label="active filters"></div>
+
+            <section class="refresh" id="refreshCard">
+              <div>
+                <strong id="refreshTitle">Pull to refresh completed</strong>
+                <span id="refreshText">6 из 18 обновлены, продолжаем фоном</span>
+              </div>
+              <div class="badge" id="refreshBadge">33%</div>
+            </section>
+
+            <section class="list">
+              <div class="group">
+                <div class="group-head">
+                  <div class="group-title">
+                    <span class="tag shares">SHARES</span>
+                    <strong>Акции</strong>
+                    <span class="meta" id="sharesMeta">11</span>
+                  </div>
+                  <button class="chip" id="toggleSharesBtn">Collapse</button>
+                </div>
+
+                <article class="card" id="sberCard">
+                  <div class="card-top">
+                    <div class="name">
+                      <strong>Сбербанк</strong>
+                      <span>RU0009029540 · updated 14:52</span>
+                    </div>
+                    <div class="price">
+                      <strong>321.84 р</strong>
+                      <span class="gain">+1.42%</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="card" id="lukoilCard">
+                  <div class="card-top">
+                    <div class="name">
+                      <strong>Лукойл</strong>
+                      <span>RU0009024277 · updated 14:49</span>
+                    </div>
+                    <div class="price">
+                      <strong>7 431.00 р</strong>
+                      <span class="loss">-0.31%</span>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="group">
+                <div class="group-head">
+                  <div class="group-title">
+                    <span class="tag bonds">BONDS</span>
+                    <strong>Облигации</strong>
+                    <span class="meta" id="bondsMeta">7</span>
+                  </div>
+                  <button class="chip">Expand</button>
+                </div>
+              </div>
+            </section>
+
+            <button class="fab" id="fabBtn" aria-label="add instrument">+</button>
+
+            <div class="scrim hidden" id="sheetScrim"></div>
+            <section class="sheet hidden" id="filterSheet">
+              <div class="handle"></div>
+              <h2>Фильтры и сортировка</h2>
+
+              <div class="sheet-group">
+                <strong>Фильтр</strong>
+                <div class="options">
+                  <button class="option" data-group="filter" data-value="All">All</button>
+                  <button class="option active" data-group="filter" data-value="Shares">Shares</button>
+                  <button class="option" data-group="filter" data-value="Bonds">Bonds</button>
+                </div>
+              </div>
+
+              <div class="sheet-group">
+                <strong>Сортировка</strong>
+                <div class="options">
+                  <button class="option" data-group="sort" data-value="Name">Name</button>
+                  <button class="option active" data-group="sort" data-value="Change">Change</button>
+                </div>
+              </div>
+
+              <div class="sheet-group">
+                <strong>Вид и группировка</strong>
+                <div class="options">
+                  <button class="option active" data-group="view" data-value="Compact">Compact</button>
+                  <button class="option" data-group="view" data-value="Detailed">Detailed</button>
+                  <button class="option active" data-group="group" data-value="Type">Group by type</button>
+                  <button class="option" data-group="group" data-value="None">No grouping</button>
+                </div>
+              </div>
+
+              <div class="cta-row">
+                <button class="btn" id="resetBtn">Reset</button>
+                <button class="btn primary" id="applyBtn">Apply</button>
+              </div>
+            </section>
+
+            <div class="toast hidden" id="toast"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="proto-panel">
+        <h2>Как смотреть переходы</h2>
+        <p>Этот mockup теперь кликабельный: можно пройти полный сценарий и увидеть реакцию интерфейса на каждую кнопку.</p>
+
+        <div class="flow" id="flowSteps">
+          <span class="flow-step active" data-step="home">Home</span>
+          <span class="arrow">-></span>
+          <span class="flow-step" data-step="search">Search</span>
+          <span class="arrow">-></span>
+          <span class="flow-step" data-step="sheet">Filters sheet</span>
+          <span class="arrow">-></span>
+          <span class="flow-step" data-step="added">Add done</span>
+        </div>
+
+        <div class="controls">
+          <button class="btn" id="prevStateBtn">Prev state</button>
+          <button class="btn primary" id="nextStateBtn">Next state</button>
+        </div>
+
+        <div class="state-note">
+          <strong>Что реагирует на клики</strong>
+          Search переключает режим поиска, Filter открывает/закрывает sheet, Apply меняет active chips,
+          FAB имитирует добавление инструмента, Refresh показывает прогресс, Collapse скрывает второй item.
+        </div>
+
+        <div class="log" id="eventLog">Готово. Нажми любую кнопку в телефоне, и здесь появится событие.</div>
+      </aside>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      mode: "home",
+      search: false,
+      sheet: false,
+      added: false,
+      sharesCollapsed: false,
+      refreshPercent: 33,
+      refreshDone: false,
+      filters: {
+        filter: "Shares",
+        sort: "Change",
+        view: "Compact",
+        group: "Type"
+      }
+    };
+
+    const presets = ["home", "search", "sheet", "added"];
+
+    const refs = {
+      subtitle: document.getElementById("subtitle"),
+      stateLabel: document.getElementById("stateLabel"),
+      activeFilters: document.getElementById("activeFilters"),
+      refreshCard: document.getElementById("refreshCard"),
+      refreshTitle: document.getElementById("refreshTitle"),
+      refreshText: document.getElementById("refreshText"),
+      refreshBadge: document.getElementById("refreshBadge"),
+      toggleSharesBtn: document.getElementById("toggleSharesBtn"),
+      lukoilCard: document.getElementById("lukoilCard"),
+      sharesMeta: document.getElementById("sharesMeta"),
+      bondsMeta: document.getElementById("bondsMeta"),
+      searchBtn: document.getElementById("searchBtn"),
+      filterBtn: document.getElementById("filterBtn"),
+      menuBtn: document.getElementById("menuBtn"),
+      fabBtn: document.getElementById("fabBtn"),
+      sheetScrim: document.getElementById("sheetScrim"),
+      filterSheet: document.getElementById("filterSheet"),
+      resetBtn: document.getElementById("resetBtn"),
+      applyBtn: document.getElementById("applyBtn"),
+      toast: document.getElementById("toast"),
+      flowSteps: document.querySelectorAll(".flow-step"),
+      prevStateBtn: document.getElementById("prevStateBtn"),
+      nextStateBtn: document.getElementById("nextStateBtn"),
+      eventLog: document.getElementById("eventLog")
+    };
+
+    const optionButtons = Array.from(document.querySelectorAll(".option"));
+    let toastTimer = null;
+    let refreshTimer = null;
+
+    function logEvent(text) {
+      refs.eventLog.textContent = "Event: " + text;
+    }
+
+    function showToast(text) {
+      refs.toast.textContent = text;
+      refs.toast.classList.remove("hidden");
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => refs.toast.classList.add("hidden"), 1800);
+    }
+
+    function setMode(modeName) {
+      state.mode = modeName;
+
+      if (modeName === "home") {
+        state.search = false;
+        state.sheet = false;
+      } else if (modeName === "search") {
+        state.search = true;
+        state.sheet = false;
+      } else if (modeName === "sheet") {
+        state.search = true;
+        state.sheet = true;
+      } else if (modeName === "added") {
+        state.search = false;
+        state.sheet = false;
+        state.added = true;
+      }
+
+      render();
+    }
+
+    function renderFlow() {
+      refs.flowSteps.forEach((step) => {
+        step.classList.toggle("active", step.dataset.step === state.mode);
+      });
+    }
+
+    function renderSubtitle() {
+      if (state.sheet) {
+        refs.subtitle.textContent = "Search mode + filters sheet";
+      } else if (state.search) {
+        refs.subtitle.textContent = "Search mode · query: SBER";
+      } else if (state.added) {
+        refs.subtitle.textContent = "19 инструментов · one instrument added";
+      } else {
+        refs.subtitle.textContent = "18 инструментов · updated 2 min ago";
+      }
+    }
+
+    function renderFilterChips() {
+      const chips = [];
+      if (state.search) chips.push({ key: "search", label: "Query: SBER" });
+      if (state.filters.filter !== "All") chips.push({ key: "filter", label: state.filters.filter });
+      if (state.filters.sort !== "Name") chips.push({ key: "sort", label: "Sort: " + state.filters.sort });
+      if (state.filters.view !== "Detailed") chips.push({ key: "view", label: state.filters.view });
+      if (state.filters.group === "Type") chips.push({ key: "group", label: "Group: Type" });
+
+      refs.activeFilters.innerHTML = chips
+        .map((chip) => '<button class="chip" data-chip="' + chip.key + '">' + chip.label + ' <span class="x">x</span></button>')
+        .join("");
+
+      if (chips.length === 0) {
+        refs.activeFilters.innerHTML = '<button class="chip">No active filters</button>';
+      }
+    }
+
+    function renderSheet() {
+      refs.sheetScrim.classList.toggle("hidden", !state.sheet);
+      refs.filterSheet.classList.toggle("hidden", !state.sheet);
+    }
+
+    function renderGroup() {
+      refs.lukoilCard.classList.toggle("collapsed", state.sharesCollapsed);
+      refs.toggleSharesBtn.textContent = state.sharesCollapsed ? "Expand" : "Collapse";
+      refs.sharesMeta.textContent = state.sharesCollapsed ? "10" : "11";
+      refs.bondsMeta.textContent = state.filters.filter === "Bonds" ? "7 (focused)" : "7";
+    }
+
+    function renderRefresh() {
+      refs.refreshBadge.textContent = state.refreshPercent + "%";
+      if (state.refreshDone) {
+        refs.refreshTitle.textContent = "Refresh finished";
+        refs.refreshText.textContent = "Все элементы получили актуальные цены";
+      } else {
+        refs.refreshTitle.textContent = "Pull to refresh completed";
+        refs.refreshText.textContent = "6 из 18 обновлены, продолжаем фоном";
+      }
+    }
+
+    function syncOptionsFromState() {
+      optionButtons.forEach((btn) => {
+        const groupName = btn.dataset.group;
+        const value = btn.dataset.value;
+        btn.classList.toggle("active", state.filters[groupName] === value);
+      });
+    }
+
+    function render() {
+      refs.stateLabel.textContent = "state: " + state.mode;
+      renderSubtitle();
+      renderFilterChips();
+      renderSheet();
+      renderGroup();
+      renderRefresh();
+      renderFlow();
+      syncOptionsFromState();
+    }
+
+    function closeSheet() {
+      state.sheet = false;
+      if (state.mode === "sheet") {
+        state.mode = state.search ? "search" : "home";
+      }
+      render();
+    }
+
+    refs.searchBtn.addEventListener("click", () => {
+      state.search = !state.search;
+      state.mode = state.search ? "search" : "home";
+      state.sheet = false;
+      render();
+      logEvent(state.search ? "Search mode enabled" : "Search mode disabled");
+    });
+
+    refs.filterBtn.addEventListener("click", () => {
+      state.sheet = !state.sheet;
+      state.mode = state.sheet ? "sheet" : (state.search ? "search" : "home");
+      render();
+      logEvent(state.sheet ? "Filter sheet opened" : "Filter sheet closed");
+    });
+
+    refs.menuBtn.addEventListener("click", () => {
+      showToast("Overflow menu: Refresh / Settings / About");
+      logEvent("Overflow menu tapped");
+    });
+
+    refs.sheetScrim.addEventListener("click", () => {
+      closeSheet();
+      logEvent("Filter sheet dismissed by scrim tap");
+    });
+
+    refs.resetBtn.addEventListener("click", () => {
+      state.filters = { filter: "All", sort: "Name", view: "Detailed", group: "None" };
+      render();
+      showToast("Filters reset");
+      logEvent("Reset filters");
+    });
+
+    refs.applyBtn.addEventListener("click", () => {
+      closeSheet();
+      showToast("Filters applied");
+      logEvent("Applied filters: " + JSON.stringify(state.filters));
+    });
+
+    refs.fabBtn.addEventListener("click", () => {
+      state.added = true;
+      state.mode = "added";
+      render();
+      showToast("Instrument added: GAZP");
+      logEvent("Add instrument flow completed");
+    });
+
+    refs.toggleSharesBtn.addEventListener("click", () => {
+      state.sharesCollapsed = !state.sharesCollapsed;
+      render();
+      logEvent(state.sharesCollapsed ? "Shares group collapsed" : "Shares group expanded");
+    });
+
+    refs.refreshCard.addEventListener("click", () => {
+      window.clearInterval(refreshTimer);
+      state.refreshDone = false;
+      refreshTimer = window.setInterval(() => {
+        state.refreshPercent = Math.min(state.refreshPercent + 17, 100);
+        if (state.refreshPercent >= 100) {
+          window.clearInterval(refreshTimer);
+          state.refreshDone = true;
+          showToast("Refresh complete");
+          logEvent("Refresh reached 100%");
+        }
+        render();
+      }, 220);
+      logEvent("Refresh progress started");
+    });
+
+    optionButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filters[btn.dataset.group] = btn.dataset.value;
+        syncOptionsFromState();
+        logEvent("Selected option: " + btn.dataset.group + " = " + btn.dataset.value);
+      });
+    });
+
+    refs.activeFilters.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-chip]");
+      if (!chip) return;
+      const key = chip.dataset.chip;
+
+      if (key === "search") {
+        state.search = false;
+        state.mode = "home";
+      }
+      if (key === "filter") state.filters.filter = "All";
+      if (key === "sort") state.filters.sort = "Name";
+      if (key === "view") state.filters.view = "Detailed";
+      if (key === "group") state.filters.group = "None";
+
+      render();
+      logEvent("Removed chip: " + key);
+    });
+
+    refs.prevStateBtn.addEventListener("click", () => {
+      const index = presets.indexOf(state.mode);
+      const nextIndex = (index - 1 + presets.length) % presets.length;
+      setMode(presets[nextIndex]);
+      logEvent("Moved to preset: " + presets[nextIndex]);
+    });
+
+    refs.nextStateBtn.addEventListener("click", () => {
+      const index = presets.indexOf(state.mode);
+      const nextIndex = (index + 1) % presets.length;
+      setMode(presets[nextIndex]);
+      logEvent("Moved to preset: " + presets[nextIndex]);
+    });
+
+    render();
+  </script>
+</body>
+</html>
+

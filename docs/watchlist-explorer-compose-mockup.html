@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOEX Monitor — Watchlist Explorer Mockup</title>
+  <style>
+    :root {
+      --brand-blue: #2563eb;
+      --brand-blue-dark: #8ab4ff;
+      --brand-cyan: #22c7d6;
+      --brand-green: #17c964;
+      --bg-light: #f6f8fc;
+      --surface-light: #ffffff;
+      --surface-variant-light: #e9eef8;
+      --on-surface-light: #111827;
+      --on-surface-variant-light: #5b6472;
+      --outline-light: #d7dfec;
+      --bg-dark: #0b1220;
+      --surface-dark: #111a2b;
+      --surface-variant-dark: #1a2438;
+      --on-surface-dark: #f3f6fc;
+      --on-surface-variant-dark: #9aa6be;
+      --outline-dark: #2a3750;
+      --error: #ff5a65;
+      --shadow: 0 18px 40px rgba(11, 18, 32, 0.14);
+      --radius-xl: 28px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(37, 99, 235, 0.12), transparent 28%),
+        radial-gradient(circle at top right, rgba(34, 199, 214, 0.12), transparent 22%),
+        linear-gradient(180deg, #eef4ff 0%, #f7f9fd 100%);
+      color: var(--on-surface-light);
+      padding: 36px 24px 56px;
+    }
+
+    .page {
+      max-width: 1460px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 28px;
+    }
+
+    .hero-card,
+    .notes-card {
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(215, 223, 236, 0.8);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.1);
+      color: var(--brand-blue);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: 34px;
+      line-height: 1.1;
+      margin-bottom: 14px;
+    }
+
+    .hero p {
+      color: var(--on-surface-variant-light);
+      line-height: 1.55;
+      font-size: 15px;
+      margin-bottom: 18px;
+      max-width: 760px;
+    }
+
+    .bullet-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+      margin-top: 18px;
+    }
+
+    .bullet {
+      display: flex;
+      gap: 10px;
+      align-items: start;
+      font-size: 14px;
+      color: var(--on-surface-light);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-top: 5px;
+      background: linear-gradient(135deg, var(--brand-blue), var(--brand-cyan));
+      flex: 0 0 auto;
+    }
+
+    .notes-card h3 {
+      font-size: 18px;
+      margin-bottom: 16px;
+    }
+
+    .note-group {
+      display: grid;
+      gap: 12px;
+    }
+
+    .note {
+      padding: 14px;
+      border-radius: 16px;
+      background: #f8fbff;
+      border: 1px solid var(--outline-light);
+    }
+
+    .note strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .note span {
+      display: block;
+      color: var(--on-surface-variant-light);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .screens {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(320px, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .screen-block {
+      display: grid;
+      gap: 14px;
+    }
+
+    .screen-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 6px;
+    }
+
+    .screen-title h2 {
+      font-size: 20px;
+    }
+
+    .screen-title span {
+      color: var(--on-surface-variant-light);
+      font-size: 13px;
+    }
+
+    .phone {
+      border-radius: 36px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(17, 24, 39, 0.08);
+      background: linear-gradient(180deg, #2f3a4d, #161d29);
+    }
+
+    .screen {
+      min-height: 980px;
+      border-radius: 28px;
+      overflow: hidden;
+      padding: 18px;
+      display: grid;
+      grid-template-rows: auto auto auto auto auto 1fr auto;
+      gap: 14px;
+    }
+
+    .screen.light {
+      background: var(--bg-light);
+      color: var(--on-surface-light);
+    }
+
+    .screen.dark {
+      background: var(--bg-dark);
+      color: var(--on-surface-dark);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .topbar .title-wrap {
+      display: grid;
+      gap: 4px;
+    }
+
+    .topbar h3 {
+      font-size: 28px;
+      line-height: 1.1;
+    }
+
+    .topbar p {
+      font-size: 13px;
+      color: inherit;
+      opacity: 0.72;
+    }
+
+    .icon-btn,
+    .chip,
+    .segmented-btn,
+    .ghost-btn,
+    .primary-btn,
+    .secondary-btn {
+      border: none;
+      font: inherit;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      background: rgba(255, 255, 255, 0.22);
+      color: inherit;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .light .icon-btn {
+      background: var(--surface-light);
+      border-color: var(--outline-light);
+    }
+
+    .toolbar-card,
+    .summary-card,
+    .status-card,
+    .group-card,
+    .fab,
+    .footer-card {
+      border-radius: var(--radius-lg);
+      border: 1px solid transparent;
+    }
+
+    .light .toolbar-card,
+    .light .summary-card,
+    .light .status-card,
+    .light .group-card,
+    .light .footer-card,
+    .light .fab {
+      background: var(--surface-light);
+      border-color: var(--outline-light);
+    }
+
+    .dark .toolbar-card,
+    .dark .summary-card,
+    .dark .status-card,
+    .dark .group-card,
+    .dark .footer-card,
+    .dark .fab {
+      background: var(--surface-dark);
+      border-color: var(--outline-dark);
+    }
+
+    .toolbar-card {
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .search {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 16px;
+    }
+
+    .light .search {
+      background: var(--surface-variant-light);
+      color: var(--on-surface-variant-light);
+    }
+
+    .dark .search {
+      background: var(--surface-variant-dark);
+      color: var(--on-surface-variant-dark);
+    }
+
+    .search .query {
+      flex: 1;
+      font-size: 14px;
+      color: inherit;
+    }
+
+    .chips-row,
+    .segmented-row,
+    .actions-row,
+    .stats-row,
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: inherit;
+    }
+
+    .light .chip {
+      background: var(--surface-variant-light);
+      border: 1px solid var(--outline-light);
+    }
+
+    .dark .chip {
+      background: var(--surface-variant-dark);
+      border: 1px solid var(--outline-dark);
+    }
+
+    .chip.active {
+      background: linear-gradient(135deg, var(--brand-blue), #5289ff);
+      color: white;
+      border-color: transparent;
+    }
+
+    .segmented-row {
+      gap: 8px;
+    }
+
+    .segmented-btn {
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: inherit;
+      opacity: 0.75;
+    }
+
+    .light .segmented-btn {
+      background: #f8fbff;
+      border: 1px solid var(--outline-light);
+    }
+
+    .dark .segmented-btn {
+      background: #152033;
+      border: 1px solid var(--outline-dark);
+    }
+
+    .segmented-btn.active {
+      opacity: 1;
+      color: white;
+      background: linear-gradient(135deg, var(--brand-cyan), var(--brand-blue));
+      border-color: transparent;
+    }
+
+    .actions-row {
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn-cluster {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .primary-btn,
+    .secondary-btn,
+    .ghost-btn {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, var(--brand-blue), #4f86ff);
+      color: white;
+    }
+
+    .secondary-btn {
+      background: linear-gradient(135deg, var(--brand-cyan), #42d7e2);
+      color: #08111e;
+    }
+
+    .ghost-btn {
+      color: inherit;
+    }
+
+    .light .ghost-btn {
+      background: var(--surface-variant-light);
+      border: 1px solid var(--outline-light);
+    }
+
+    .dark .ghost-btn {
+      background: var(--surface-variant-dark);
+      border: 1px solid var(--outline-dark);
+    }
+
+    .summary-card {
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .summary-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .summary-head h4 {
+      font-size: 18px;
+    }
+
+    .summary-head span {
+      font-size: 13px;
+      opacity: 0.75;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .stat {
+      padding: 14px;
+      border-radius: 16px;
+    }
+
+    .light .stat {
+      background: #f8fbff;
+      border: 1px solid var(--outline-light);
+    }
+
+    .dark .stat {
+      background: #152033;
+      border: 1px solid var(--outline-dark);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 22px;
+      margin-bottom: 4px;
+    }
+
+    .stat span {
+      font-size: 12px;
+      opacity: 0.75;
+    }
+
+    .status-card {
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background-image: linear-gradient(135deg, rgba(34, 199, 214, 0.14), rgba(37, 99, 235, 0.12));
+    }
+
+    .status-main {
+      display: grid;
+      gap: 4px;
+    }
+
+    .status-main strong {
+      font-size: 14px;
+    }
+
+    .status-main span {
+      font-size: 12px;
+      opacity: 0.8;
+    }
+
+    .progress-pill {
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(23, 201, 100, 0.14);
+      color: var(--brand-green);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .list-wrap {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+
+    .group-card {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .group-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .pill.shares {
+      background: rgba(37, 99, 235, 0.16);
+      color: var(--brand-blue-dark);
+    }
+
+    .light .pill.shares {
+      color: var(--brand-blue);
+    }
+
+    .pill.bonds {
+      background: rgba(34, 199, 214, 0.16);
+      color: var(--brand-cyan);
+    }
+
+    .group-meta {
+      font-size: 12px;
+      opacity: 0.75;
+    }
+
+    .item {
+      padding: 14px;
+      border-radius: 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .light .item {
+      background: #f9fbff;
+      border: 1px solid var(--outline-light);
+    }
+
+    .dark .item {
+      background: #152033;
+      border: 1px solid var(--outline-dark);
+    }
+
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .item-title {
+      display: grid;
+      gap: 4px;
+    }
+
+    .item-title strong {
+      font-size: 15px;
+    }
+
+    .item-title span {
+      font-size: 12px;
+      opacity: 0.74;
+    }
+
+    .price {
+      text-align: right;
+      display: grid;
+      gap: 4px;
+    }
+
+    .price strong {
+      font-size: 17px;
+    }
+
+    .gain {
+      color: var(--brand-green);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .loss {
+      color: var(--error);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .item-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      padding: 7px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .light .tag {
+      background: var(--surface-variant-light);
+      color: var(--on-surface-variant-light);
+    }
+
+    .dark .tag {
+      background: var(--surface-variant-dark);
+      color: var(--on-surface-variant-dark);
+    }
+
+    .tag.highlight {
+      background: rgba(23, 201, 100, 0.16);
+      color: var(--brand-green);
+    }
+
+    .fab {
+      justify-self: end;
+      padding: 14px 16px;
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .footer-card {
+      padding: 14px 16px;
+    }
+
+    .footer-row {
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      opacity: 0.82;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend i {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .legend .blue { background: var(--brand-blue); }
+    .legend .cyan { background: var(--brand-cyan); }
+    .legend .green { background: var(--brand-green); }
+
+    @media (max-width: 1100px) {
+      .hero {
+        grid-template-columns: 1fr;
+      }
+
+      .screens {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      body { padding: 24px 14px 40px; }
+      .bullet-list { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="hero">
+      <div class="hero-card">
+        <div class="eyebrow">✨ Watchlist Explorer / Compose Study Mockup</div>
+        <h1>Визуальный концепт экрана с поиском, фильтрами, группировкой и scroll-aware UI</h1>
+        <p>
+          Это не production-верстка, а быстрый визуальный мокап новой фичи. Он показывает, как может
+          выглядеть экран `Watchlist Explorer`, если собрать в одном месте: search, filter chips,
+          sorting, `compact / detailed` режим, sticky-like summary, временный status message после
+          `smart refresh`, grouped sections и локальные item-level метки.
+        </p>
+        <div class="bullet-list">
+          <div class="bullet"><span class="dot"></span><span>Отдельная toolbar-зона под Compose state experiments</span></div>
+          <div class="bullet"><span class="dot"></span><span>Summary card для derived state и screen-level UI state</span></div>
+          <div class="bullet"><span class="dot"></span><span>Grouped list с секциями `Shares` / `Bonds` и collapse behavior</span></div>
+          <div class="bullet"><span class="dot"></span><span>Transient status area под `LaunchedEffect` / auto-hide</span></div>
+          <div class="bullet"><span class="dot"></span><span>Scroll-to-top кнопка как повод изучить `LazyListState`, `derivedStateOf`, `snapshotFlow`</span></div>
+          <div class="bullet"><span class="dot"></span><span>Light и dark варианты рядом, чтобы проще оценить структуру экрана</span></div>
+        </div>
+      </div>
+
+      <aside class="notes-card">
+        <h3>Что именно тут показано</h3>
+        <div class="note-group">
+          <div class="note">
+            <strong>Часть 1–2</strong>
+            <span>Search, filter, sort и `compact / detailed` mode в верхнем блоке.</span>
+          </div>
+          <div class="note">
+            <strong>Часть 3</strong>
+            <span>Grouping по типу инструмента и секции с header'ами.</span>
+          </div>
+          <div class="note">
+            <strong>Часть 4–5</strong>
+            <span>Status message и scroll-aware FAB как точки для `LaunchedEffect` / `derivedStateOf` / `snapshotFlow`.</span>
+          </div>
+          <div class="note">
+            <strong>Часть 6–7</strong>
+            <span>Item-level badges и mixed presentation mode как повод исследовать stable UI models и local item state.</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="screens">
+      <div class="screen-block">
+        <div class="screen-title">
+          <h2>Light mockup</h2>
+          <span>ориентир под текущую светлую тему `MoexMonitorTheme`</span>
+        </div>
+        <div class="phone">
+          <div class="screen light">
+            <div class="topbar">
+              <div class="title-wrap">
+                <h3>Watchlist</h3>
+                <p>Explorer mode · 18 instruments · updated 2 min ago</p>
+              </div>
+              <button class="icon-btn">⋮</button>
+            </div>
+
+            <section class="toolbar-card">
+              <div class="search">
+                <span>🔎</span>
+                <div class="query">Search by name or ISIN</div>
+                <span>⌫</span>
+              </div>
+
+              <div class="chips-row">
+                <button class="chip active">All</button>
+                <button class="chip">Shares</button>
+                <button class="chip">Bonds</button>
+                <button class="chip">Updated today</button>
+                <button class="chip">With yield</button>
+              </div>
+
+              <div class="segmented-row">
+                <button class="segmented-btn active">Sort: Alphabet</button>
+                <button class="segmented-btn">Sort: Last price</button>
+                <button class="segmented-btn">Group: Type</button>
+                <button class="segmented-btn active">Detailed</button>
+                <button class="segmented-btn">Compact</button>
+              </div>
+
+              <div class="actions-row">
+                <div class="btn-cluster">
+                  <button class="primary-btn">Add new ISIN</button>
+                  <button class="secondary-btn">Smart refresh</button>
+                </div>
+                <button class="ghost-btn">Reset filters</button>
+              </div>
+            </section>
+
+            <section class="summary-card">
+              <div class="summary-head">
+                <h4>Watchlist Summary</h4>
+                <span>Derived from current filtered list</span>
+              </div>
+              <div class="stats-row">
+                <div class="stat">
+                  <strong>18</strong>
+                  <span>Visible items</span>
+                </div>
+                <div class="stat">
+                  <strong>11</strong>
+                  <span>Shares</span>
+                </div>
+                <div class="stat">
+                  <strong>7</strong>
+                  <span>Bonds</span>
+                </div>
+                <div class="stat">
+                  <strong>5</strong>
+                  <span>Changed today</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="status-card">
+              <div class="status-main">
+                <strong>Smart refresh: 6 of 18 completed</strong>
+                <span>This area can later auto-hide after finish via `LaunchedEffect` or ViewModel orchestration.</span>
+              </div>
+              <div class="progress-pill">33%</div>
+            </section>
+
+            <section class="list-wrap">
+              <div class="group-card">
+                <div class="group-header">
+                  <div class="group-title">
+                    <span class="pill shares">SHARES</span>
+                    <strong>Акции</strong>
+                    <span class="group-meta">11 instruments · expanded</span>
+                  </div>
+                  <button class="ghost-btn">Collapse</button>
+                </div>
+
+                <article class="item">
+                  <div class="item-row">
+                    <div class="item-title">
+                      <strong>Сбербанк</strong>
+                      <span>RU0009029540 · TQBR · updated 14:52</span>
+                    </div>
+                    <div class="price">
+                      <strong>321.84 ₽</strong>
+                      <span class="gain">+1.42%</span>
+                    </div>
+                  </div>
+                  <div class="item-tags">
+                    <span class="tag highlight">Refreshed just now</span>
+                    <span class="tag">Dividend</span>
+                    <span class="tag">Detailed mode</span>
+                  </div>
+                </article>
+
+                <article class="item">
+                  <div class="item-row">
+                    <div class="item-title">
+                      <strong>Лукойл</strong>
+                      <span>RU0009024277 · TQBR · updated 14:49</span>
+                    </div>
+                    <div class="price">
+                      <strong>7 431.00 ₽</strong>
+                      <span class="loss">−0.31%</span>
+                    </div>
+                  </div>
+                  <div class="item-tags">
+                    <span class="tag">Energy</span>
+                    <span class="tag">Pinned by search match</span>
+                  </div>
+                </article>
+              </div>
+
+              <div class="group-card">
+                <div class="group-header">
+                  <div class="group-title">
+                    <span class="pill bonds">BONDS</span>
+                    <strong>Облигации</strong>
+                    <span class="group-meta">7 instruments · expanded</span>
+                  </div>
+                  <button class="ghost-btn">Collapse</button>
+                </div>
+
+                <article class="item">
+                  <div class="item-row">
+                    <div class="item-title">
+                      <strong>ОФЗ 26238</strong>
+                      <span>RU000A1038V6 · TQOB · updated 14:45</span>
+                    </div>
+                    <div class="price">
+                      <strong>64.18%</strong>
+                      <span class="gain">Yield 13.8%</span>
+                    </div>
+                  </div>
+                  <div class="item-tags">
+                    <span class="tag">Next coupon: 21 Jun</span>
+                    <span class="tag">Detailed mode</span>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <div class="fab">↑ Scroll to top</div>
+
+            <footer class="footer-card">
+              <div class="footer-row">
+                <div class="legend">
+                  <span><i class="blue"></i> Search / sort / grouping</span>
+                  <span><i class="cyan"></i> Smart refresh / transient UI</span>
+                  <span><i class="green"></i> Item-level visual state</span>
+                </div>
+                <span>Mockup only · not production layout</span>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </div>
+
+      <div class="screen-block">
+        <div class="screen-title">
+          <h2>Dark mockup</h2>
+          <span>вариант, близкий к твоей dark palette</span>
+        </div>
+        <div class="phone">
+          <div class="screen dark">
+            <div class="topbar">
+              <div class="title-wrap">
+                <h3>Watchlist</h3>
+                <p>Explorer mode · 18 instruments · grouped by type</p>
+              </div>
+              <button class="icon-btn">⚙</button>
+            </div>
+
+            <section class="toolbar-card">
+              <div class="search">
+                <span>🔎</span>
+                <div class="query">sber</div>
+                <span>✕</span>
+              </div>
+
+              <div class="chips-row">
+                <button class="chip">All</button>
+                <button class="chip active">Shares</button>
+                <button class="chip">Bonds</button>
+                <button class="chip">Profitable</button>
+              </div>
+
+              <div class="segmented-row">
+                <button class="segmented-btn">Sort: Alphabet</button>
+                <button class="segmented-btn active">Sort: Change %</button>
+                <button class="segmented-btn active">Group: Type</button>
+                <button class="segmented-btn">Detailed</button>
+                <button class="segmented-btn active">Compact</button>
+              </div>
+
+              <div class="actions-row">
+                <div class="btn-cluster">
+                  <button class="primary-btn">Add</button>
+                  <button class="secondary-btn">Cancel refresh</button>
+                </div>
+                <button class="ghost-btn">Saved preset ▾</button>
+              </div>
+            </section>
+
+            <section class="summary-card">
+              <div class="summary-head">
+                <h4>Focused Summary</h4>
+                <span>Filtered query: “sber”</span>
+              </div>
+              <div class="stats-row">
+                <div class="stat">
+                  <strong>2</strong>
+                  <span>Matches</span>
+                </div>
+                <div class="stat">
+                  <strong>+1.1%</strong>
+                  <span>Avg. change</span>
+                </div>
+                <div class="stat">
+                  <strong>1</strong>
+                  <span>Just refreshed</span>
+                </div>
+                <div class="stat">
+                  <strong>Top</strong>
+                  <span>SBER</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="status-card">
+              <div class="status-main">
+                <strong>Temporary UI message</strong>
+                <span>“Finished successfully” / “Canceled” / “Updated with errors” can live here.</span>
+              </div>
+              <div class="progress-pill">auto-hide</div>
+            </section>
+
+            <section class="list-wrap">
+              <div class="group-card">
+                <div class="group-header">
+                  <div class="group-title">
+                    <span class="pill shares">SHARES</span>
+                    <strong>Акции</strong>
+                    <span class="group-meta">compact view</span>
+                  </div>
+                  <button class="ghost-btn">Expand</button>
+                </div>
+
+                <article class="item">
+                  <div class="item-row">
+                    <div class="item-title">
+                      <strong>SBER</strong>
+                      <span>Сбербанк · RU0009029540</span>
+                    </div>
+                    <div class="price">
+                      <strong>321.84 ₽</strong>
+                      <span class="gain">+1.42%</span>
+                    </div>
+                  </div>
+                  <div class="item-tags">
+                    <span class="tag highlight">Matched by query</span>
+                    <span class="tag">Compact mode</span>
+                  </div>
+                </article>
+
+                <article class="item">
+                  <div class="item-row">
+                    <div class="item-title">
+                      <strong>SBERP</strong>
+                      <span>Сбербанк-п · RU0009029557</span>
+                    </div>
+                    <div class="price">
+                      <strong>304.11 ₽</strong>
+                      <span class="gain">+0.98%</span>
+                    </div>
+                  </div>
+                  <div class="item-tags">
+                    <span class="tag">Transient highlight candidate</span>
+                  </div>
+                </article>
+              </div>
+
+              <div class="group-card">
+                <div class="group-header">
+                  <div class="group-title">
+                    <span class="pill bonds">BONDS</span>
+                    <strong>Облигации</strong>
+                    <span class="group-meta">collapsed to test local section state</span>
+                  </div>
+                  <button class="ghost-btn">Expand</button>
+                </div>
+              </div>
+            </section>
+
+            <div class="fab">⇡ derivedStateOf + snapshotFlow</div>
+
+            <footer class="footer-card">
+              <div class="footer-row">
+                <div class="legend">
+                  <span><i class="blue"></i> Toolbar experiments</span>
+                  <span><i class="cyan"></i> Effect-driven UI</span>
+                  <span><i class="green"></i> Local item state</span>
+                </div>
+                <span>Dark concept preview</span>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
+
