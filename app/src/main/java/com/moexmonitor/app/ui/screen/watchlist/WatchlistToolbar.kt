@@ -27,9 +27,14 @@ import androidx.compose.ui.unit.sp
 fun WatchlistToolbar(
     state: WatchlistToolbarUiState,
     onFilterSelected: ((WatchlistSelectFilter) -> Unit),
+    onSortSelected: ((WatchlistSort) -> Unit)?=null,
+    onViewTypeSelected: ((WatchlistViewType) -> Unit)?=null,
+    onSearchChange: ((String) -> Unit)?= null,
+    onGroupChange: (() -> Unit)?= null,
     ) {
     val chipScrollState = rememberScrollState()
-    val segmentScrollState = rememberScrollState()
+            val sortGroupScrollState = rememberScrollState()
+            val viewScrollState = rememberScrollState()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -49,9 +54,9 @@ fun WatchlistToolbar(
         ) {
             OutlinedTextField(
                 modifier = Modifier.fillMaxWidth(),
-                value = "",
-                onValueChange = { },
-                label = { Text("Name or ISIN", fontSize = 11.sp) },
+                value = state.searchQuery,
+                onValueChange = { onSearchChange?.invoke(it)},
+                label = { Text("Название или ISIN", fontSize = 11.sp) },
                 placeholder = { Text("RU000A108EH4", fontSize = 11.sp) },
                 singleLine = true,
                 isError = false,
@@ -70,15 +75,15 @@ fun WatchlistToolbar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilterChip(
-                    label = "All",
+                    label = "Все",
                     selected = if(state.selectedFilter == WatchlistSelectFilter.ALL) true else false,
                     onClick = {onFilterSelected(WatchlistSelectFilter.ALL)})
                 FilterChip(
-                    label = "Shares",
+                    label = "Акции",
                     selected = if(state.selectedFilter == WatchlistSelectFilter.SHARES) true else false,
                     onClick = {onFilterSelected(WatchlistSelectFilter.SHARES)})
                 FilterChip(
-                    label = "Bonds",
+                    label = "Облигации",
                     selected = if(state.selectedFilter == WatchlistSelectFilter.BONDS) true else false,
                     onClick = {onFilterSelected(WatchlistSelectFilter.BONDS)})
             }
@@ -86,14 +91,43 @@ fun WatchlistToolbar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(segmentScrollState),
+                    .horizontalScroll(sortGroupScrollState),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SegmentButton(label = "Sort: Name", selected = true)
-                SegmentButton(label = "Sort: Change", selected = false)
-                SegmentButton(label = "Group: Type", selected = true)
-                SegmentButton(label = "Detailed", selected = false)
-                SegmentButton(label = "Compact", selected = true)
+                SegmentButton(
+                    label = "Сортировка: название",
+                    selected = if(state.sort == WatchlistSort.NAME) true else false,
+                    onClick = {onSortSelected?.invoke(WatchlistSort.NAME)}
+                )
+                SegmentButton(
+                    label = "Сортировка: изменение",
+                    selected = if(state.sort == WatchlistSort.CHANGED) true else false,
+                    onClick = {onSortSelected?.invoke(WatchlistSort.CHANGED)})
+
+                SegmentButton(
+                    label = "Группировка: тип",
+                    selected = if(state.group == WatchlistGroup.TYPE) true else false,
+                    onClick = {onGroupChange?.invoke()}
+                    )
+
+
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(viewScrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SegmentButton(
+                    label = "Вид: компактный",
+                    selected = if(state.viewType == WatchlistViewType.COMPACT) true else false,
+                    onClick = {onViewTypeSelected?.invoke(WatchlistViewType.COMPACT)})
+
+                SegmentButton(
+                    label = "Вид: детальный",
+                    selected = if(state.viewType == WatchlistViewType.DETAILED) true else false,
+                    onClick = {onViewTypeSelected?.invoke(WatchlistViewType.DETAILED)})
             }
         }
     }

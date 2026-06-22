@@ -16,20 +16,38 @@ data class WatchlistUiState(
 ) {
     val filteredItems: List<SavedSecurity>
         get() {
+            val query = toolbarUiState.searchQuery
+            val sort = toolbarUiState.sort
             when (toolbarUiState.selectedFilter) {
                 WatchlistSelectFilter.SHARES -> {
-                    return items.filter { it.type == SavedSecurityType.Share }
+                    val list =  items.filter { it.type == SavedSecurityType.Share && it.matchesSearch(query) }
+                    return when(sort){
+                        WatchlistSort.NAME -> list.sortedBy { it.fullName }
+                        WatchlistSort.CHANGED -> list.sortedBy { it.lastResolvedAt }
+                    }
                 }
 
                 WatchlistSelectFilter.BONDS -> {
-                    return items.filter { it.type == SavedSecurityType.Bond }
+                    val list =  items.filter { it.type == SavedSecurityType.Bond && it.matchesSearch(query) }
+                    return when(sort){
+                        WatchlistSort.NAME -> list.sortedBy { it.fullName }
+                        WatchlistSort.CHANGED -> list.sortedBy { it.lastResolvedAt }
+                    }
                 }
 
                 else -> {
-                    return items
+                    val list =   items.filter { it.matchesSearch(query) }
+                    return when(sort){
+                        WatchlistSort.NAME -> list.sortedBy { it.fullName }
+                        WatchlistSort.CHANGED -> list.sortedBy { it.lastResolvedAt }
+                    }
                 }
             }
         }
+
+    private fun SavedSecurity.matchesSearch(query: String): Boolean {
+        return fullName.contains(query, ignoreCase = true) || isin.contains(query, ignoreCase = true)
+    }
 }
 
 @Stable
@@ -45,6 +63,26 @@ enum class WatchlistSelectFilter {
     BONDS
 }
 
+enum class WatchlistSort {
+    NAME,
+    CHANGED,
+}
+
+enum class WatchlistViewType {
+    COMPACT,
+    DETAILED
+}
+
+enum class WatchlistGroup {
+    NONE,
+    TYPE
+}
 
 @Stable
-data class WatchlistToolbarUiState(val selectedFilter: WatchlistSelectFilter)
+data class WatchlistToolbarUiState(
+    val selectedFilter: WatchlistSelectFilter = WatchlistSelectFilter.ALL,
+    val searchQuery : String = "",
+    val sort: WatchlistSort = WatchlistSort.NAME,
+    val viewType : WatchlistViewType = WatchlistViewType.COMPACT,
+    val group: WatchlistGroup = WatchlistGroup.NONE
+)

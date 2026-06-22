@@ -44,7 +44,7 @@ fun WatchlistStatusMessage(smartRefreshSessionState: SmartRefreshSessionState) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Smart refresh",
+                        text = "Умное обновление",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -94,7 +94,7 @@ fun PreviewStatusMessage() {
     WatchlistStatusMessage(
         SmartRefreshSessionState(
             SmartRefreshSessionStatus.InProgress(10, 3, 0, 3),
-            "In progress: 3 / 10",
+            "В процессе: 3 / 10",
         ),
     )
 }
