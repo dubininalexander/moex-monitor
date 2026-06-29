@@ -1,6 +1,6 @@
 package com.moexmonitor.app.data.api.moex.mapper
 
-import com.moexmonitor.app.data.api.moex.MoexApi
+import com.moexmonitor.app.MoexTestApiFactory
 import com.moexmonitor.app.data.api.moex.dto.BondResponse
 import com.moexmonitor.app.data.api.moex.dto.ShareResponse
 import kotlinx.coroutines.runBlocking
@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CurrentSecurityInfoMappersLiveTest {
+    private val apiService = MoexTestApiFactory.apiService
 
     @Test
     fun mapCurrentShareInfo_returnsCurrentShareResponse_forSber() = runBlocking {
@@ -42,7 +43,7 @@ class CurrentSecurityInfoMappersLiveTest {
     }
 
     private suspend fun fetchCurrentShareResponse(boardId: String, secId: String): ShareResponse {
-        val response = MoexApi.apiService.getCurrentShareInfo(boardId = boardId, secId = secId)
+        val response = apiService.getCurrentShareInfo(boardId = boardId, secId = secId)
 
         assertTrue(
             "Expected successful MOEX share response for $secId/$boardId, got ${response.code()}",
@@ -55,7 +56,7 @@ class CurrentSecurityInfoMappersLiveTest {
     }
 
     private suspend fun fetchCurrentBondResponse(boardId: String, secId: String): BondResponse {
-        val response = MoexApi.apiService.getCurrentBondInfo(boardId = boardId, secId = secId)
+        val response = apiService.getCurrentBondInfo(boardId = boardId, secId = secId)
 
         assertTrue(
             "Expected successful MOEX bond response for $secId/$boardId, got ${response.code()}",
