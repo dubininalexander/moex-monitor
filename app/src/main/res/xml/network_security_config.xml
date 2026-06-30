@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Настройка конкретно для доменов Сбера, где используется сертификат Минцифры -->
+    <domain-config>
+        <domain includeSubdomains="true">sberbank.ru</domain>
+        <domain includeSubdomains="true">devices.sberbank.ru</domain>
+
+        <trust-anchors>
+            <!-- Доверяем стандартным сертификатам устройства (Google, Mozilla и т.д.) -->
+            <certificates src="system" />
+
+            <!-- Доверяем нашим добавленным сертификатам Минцифры из папки raw -->
+            <certificates src="@raw/russian_trusted_root_ca" />
+            <certificates src="@raw/russian_trusted_sub_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

@@ -8,7 +8,7 @@ import org.junit.Test
 class WatchlistUiStateTest {
 
     @Test
-    fun filteredItems_returnsAllItems_whenSearchQueryIsEmpty() {
+    fun filteredItems_returnsAllItemsSortedByName_whenSearchQueryIsEmpty() {
         val share = shareSecurity()
         val bond = bondSecurity()
 
@@ -20,7 +20,7 @@ class WatchlistUiStateTest {
             )
         )
 
-        assertEquals(listOf(share, bond), state.filteredItems)
+        assertEquals(listOf(bond, share), state.filteredItems)
     }
 
     @Test

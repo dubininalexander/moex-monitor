@@ -1,6 +1,6 @@
 package com.moexmonitor.app.data.api.moex.mapper
 
-import com.moexmonitor.app.data.api.moex.MoexApi
+import com.moexmonitor.app.MoexTestApiFactory
 import com.moexmonitor.app.data.api.moex.dto.SearchSecurityCandidate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchSecurityCandidateResolverLiveTest {
+    private val apiService = MoexTestApiFactory.apiService
 
     @Test
     fun findBestCandidate_returnsCandidate_forShareIsin() = runBlocking {
@@ -35,7 +36,7 @@ class SearchSecurityCandidateResolverLiveTest {
     }
 
     private suspend fun fetchBestCandidate(isin: String): SearchSecurityCandidate? {
-        val response = MoexApi.apiService.getBaseInfoByIsin(isin = isin)
+        val response = apiService.getBaseInfoByIsin(isin = isin)
 
         assertTrue("Expected successful MOEX response for $isin, got ${response.code()}", response.isSuccessful)
         val body = requireNotNull(response.body()) { "MOEX response body is null for $isin" }

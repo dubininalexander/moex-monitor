@@ -30,4 +30,15 @@ interface MoexApiInterface {
        @Path("secid") secId: String,
        @Query("iss.meta") meta: String = "off",
    ): Response<ResponseBody>
+
+   @GET("iss/engines/stock/markets/{market}/boards/{boardid}/securities/{secid}/candles.json")
+   suspend fun getPriceCandles(
+       @Path("market") market: String,
+       @Path("boardid") boardId: String,
+       @Path("secid") secId: String,
+       @Query("from") from: String,
+       @Query("till") till: String,
+       @Query("interval") interval: Int = 24,
+       @Query("iss.meta") meta: String = "off",
+   ): Response<ResponseBody>
 }

@@ -5,13 +5,16 @@ import com.moexmonitor.app.data.api.moex.dto.BondResponse
 import com.moexmonitor.app.data.api.moex.dto.ShareResponse
 import com.moexmonitor.app.data.api.moex.dto.Market
 import com.moexmonitor.app.data.api.moex.dto.SecurityResponse
+import com.moexmonitor.app.data.api.moex.mapper.RawCandlesResponseMapper
 import com.moexmonitor.app.data.api.moex.mapper.BestSecurityCandidateMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawCurrentSecurityResponseMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawSecurityResponseMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawToCurrentBondMapper
+import com.moexmonitor.app.data.api.moex.mapper.RawToPriceCandlesMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawToCurrentShareMapper
 import com.moexmonitor.app.data.api.moex.mapper.RawToSearchSecurityMapper
 import com.moexmonitor.app.data.api.moex.mapper.SearchSecurityCandidateResolver
+import com.moexmonitor.app.domain.models.PriceCandle
 import com.moexmonitor.app.util.result.AppResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,6 +62,38 @@ class MoexRemoteDataSource @Inject constructor(
                 secId = secId,
                 requestLabel = "market=$market, boardId=$boardId, secId=$secId",
             )
+        }
+    }
+
+    suspend fun getPriceCandles(
+        market: Market,
+        boardId: String,
+        secId: String,
+        from: String,
+        till: String,
+        interval: Int = 24,
+    ): AppResult<List<PriceCandle>> {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val response = apiService.getPriceCandles(
+                    market = market.name.lowercase(),
+                    boardId = boardId,
+                    secId = secId,
+                    from = from,
+                    till = till,
+                    interval = interval,
+                )
+                require(response.isSuccessful) { "MOEX candles request failed with code ${response.code()}" }
+
+                val body = requireNotNull(response.body()) { "MOEX candles response body is null" }
+                val raw = RawCandlesResponseMapper.bodyResponseToRaw(body)
+                AppResult.Success(RawToPriceCandlesMapper.rawToPriceCandles(raw))
+            }.getOrElse { error ->
+                AppResult.Error(
+                    "Failed to load price candles for market=$market, boardId=$boardId, secId=$secId",
+                    error,
+                )
+            }
         }
     }
 

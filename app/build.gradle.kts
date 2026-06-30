@@ -1,3 +1,15 @@
+import java.util.Properties
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(::load)
+    }
+}
+
+fun String.escapeForBuildConfig(): String =
+    replace("\\", "\\\\").replace("\"", "\\\"")
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,6 +27,13 @@ android {
     }
 
     defaultConfig {
+        val gigaChatAuthKey = (
+            providers.gradleProperty("gigachatAuthKey").orNull
+                ?: System.getenv("GIGACHAT_AUTH_KEY")
+                ?: localProperties.getProperty("gigachatAuthKey")
+                ?: ""
+            ).escapeForBuildConfig()
+
         applicationId = "com.moexmonitor.app"
         minSdk = 33
         targetSdk = 36
@@ -22,6 +41,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GIGACHAT_AUTH_KEY", "\"$gigaChatAuthKey\"")
     }
 
     buildTypes {
@@ -39,6 +59,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -66,7 +87,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     ksp(libs.com.google.dagger.hilt.compiler)
 
-    testImplementation("org.json:json:20250517")
+    testImplementation(libs.org.json.json)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
