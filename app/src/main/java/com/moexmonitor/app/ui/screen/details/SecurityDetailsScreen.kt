@@ -1,12 +1,16 @@
 package com.moexmonitor.app.ui.screen.details
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,12 +18,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -39,17 +48,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moexmonitor.app.domain.models.AiAnalysisResult
+import com.moexmonitor.app.domain.models.PriceCandle
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.domain.models.SavedSecurityType
 import com.moexmonitor.app.util.convertMillisToDateString
 import kotlinx.coroutines.flow.collectLatest
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import kotlin.math.abs
 
@@ -103,6 +118,12 @@ fun SecurityDetailsScreen(
             onRetryClick = { viewModel.onAction(SecurityDetailsUiAction.RetryClicked) },
             onRefreshClick = { viewModel.onAction(SecurityDetailsUiAction.RefreshClicked) },
             onAnalyzeWithAiClick = { viewModel.onAction(SecurityDetailsUiAction.AnalyzeWithAiClicked) },
+            onChartPeriodSelected = { viewModel.onAction(SecurityDetailsUiAction.ChartPeriodSelected(it)) },
+            onChartZoomInClick = { viewModel.onAction(SecurityDetailsUiAction.ChartZoomInClicked) },
+            onChartZoomOutClick = { viewModel.onAction(SecurityDetailsUiAction.ChartZoomOutClicked) },
+            onChartZoomResetClick = { viewModel.onAction(SecurityDetailsUiAction.ChartZoomResetClicked) },
+            onChartPanLeftClick = { viewModel.onAction(SecurityDetailsUiAction.ChartPanLeftClicked) },
+            onChartPanRightClick = { viewModel.onAction(SecurityDetailsUiAction.ChartPanRightClicked) },
         )
     }
 }
@@ -114,6 +135,12 @@ private fun SecurityDetailsContent(
     onRetryClick: () -> Unit,
     onRefreshClick: () -> Unit,
     onAnalyzeWithAiClick: () -> Unit,
+    onChartPeriodSelected: (SecurityChartPeriod) -> Unit,
+    onChartZoomInClick: () -> Unit,
+    onChartZoomOutClick: () -> Unit,
+    onChartZoomResetClick: () -> Unit,
+    onChartPanLeftClick: () -> Unit,
+    onChartPanRightClick: () -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -156,12 +183,24 @@ private fun SecurityDetailsContent(
                 SecurityDetailsLoadedState(
                     security = uiState.security,
                     contentErrorMessage = uiState.contentErrorMessage,
+                    priceChart = uiState.priceChart,
+                    isChartLoading = uiState.isChartLoading,
+                    chartErrorMessage = uiState.chartErrorMessage,
+                    selectedChartPeriod = uiState.selectedChartPeriod,
+                    chartZoomLevel = uiState.chartZoomLevel,
+                    chartPanOffset = uiState.chartPanOffset,
                     aiAnalysisResult = uiState.aiAnalysisResult,
                     aiErrorMessage = uiState.aiErrorMessage,
                     isRefreshing = uiState.isRefreshing,
                     isAiAnalyzing = uiState.isAiAnalyzing,
                     onRefreshClick = onRefreshClick,
                     onAnalyzeWithAiClick = onAnalyzeWithAiClick,
+                    onChartPeriodSelected = onChartPeriodSelected,
+                    onChartZoomInClick = onChartZoomInClick,
+                    onChartZoomOutClick = onChartZoomOutClick,
+                    onChartZoomResetClick = onChartZoomResetClick,
+                    onChartPanLeftClick = onChartPanLeftClick,
+                    onChartPanRightClick = onChartPanRightClick,
                 )
             }
         }
@@ -172,12 +211,24 @@ private fun SecurityDetailsContent(
 private fun SecurityDetailsLoadedState(
     security: SavedSecurity,
     contentErrorMessage: String?,
+    priceChart: List<PriceCandle>,
+    isChartLoading: Boolean,
+    chartErrorMessage: String?,
+    selectedChartPeriod: SecurityChartPeriod,
+    chartZoomLevel: Int,
+    chartPanOffset: Int,
     aiAnalysisResult: AiAnalysisResult?,
     aiErrorMessage: String?,
     isRefreshing: Boolean,
     isAiAnalyzing: Boolean,
     onRefreshClick: () -> Unit,
     onAnalyzeWithAiClick: () -> Unit,
+    onChartPeriodSelected: (SecurityChartPeriod) -> Unit,
+    onChartZoomInClick: () -> Unit,
+    onChartZoomOutClick: () -> Unit,
+    onChartZoomResetClick: () -> Unit,
+    onChartPanLeftClick: () -> Unit,
+    onChartPanRightClick: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -207,6 +258,23 @@ private fun SecurityDetailsLoadedState(
                 hasAiAnalysis = aiAnalysisResult != null,
                 isAiAnalyzing = isAiAnalyzing,
                 onAnalyzeWithAiClick = onAnalyzeWithAiClick,
+            )
+        }
+
+        item {
+            PriceChartCard(
+                candles = priceChart,
+                isLoading = isChartLoading,
+                errorMessage = chartErrorMessage,
+                selectedPeriod = selectedChartPeriod,
+                chartZoomLevel = chartZoomLevel,
+                chartPanOffset = chartPanOffset,
+                onPeriodSelected = onChartPeriodSelected,
+                onZoomInClick = onChartZoomInClick,
+                onZoomOutClick = onChartZoomOutClick,
+                onZoomResetClick = onChartZoomResetClick,
+                onPanLeftClick = onChartPanLeftClick,
+                onPanRightClick = onChartPanRightClick,
             )
         }
 
@@ -277,6 +345,377 @@ private fun SecurityDetailsLoadedState(
             )
         }
     }
+}
+
+@Composable
+private fun PriceChartCard(
+    candles: List<PriceCandle>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    selectedPeriod: SecurityChartPeriod,
+    chartZoomLevel: Int,
+    chartPanOffset: Int,
+    onPeriodSelected: (SecurityChartPeriod) -> Unit,
+    onZoomInClick: () -> Unit,
+    onZoomOutClick: () -> Unit,
+    onZoomResetClick: () -> Unit,
+    onPanLeftClick: () -> Unit,
+    onPanRightClick: () -> Unit,
+) {
+    val viewport = remember(candles, chartZoomLevel, chartPanOffset) {
+        PriceChartViewport.fromCandles(
+            candles = candles,
+            zoomLevel = chartZoomLevel,
+            panOffset = chartPanOffset,
+        )
+    }
+
+    val (statusLabel, statusContainerColor, statusContentColor) = when {
+        isLoading && viewport != null -> Triple(
+            "Обновляем",
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        isLoading -> Triple(
+            "Загрузка",
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        viewport != null -> Triple(
+            "Готов",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        !errorMessage.isNullOrBlank() -> Triple(
+            "Ошибка",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+        )
+        else -> Triple(
+            "Нет данных",
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "График цены",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                StatusBadge(
+                    text = statusLabel,
+                    containerColor = statusContainerColor,
+                    contentColor = statusContentColor,
+                )
+            }
+
+            Text(
+                text = "Источник: MOEX candles API · интервал 1 день · zoom ${chartZoomLevel + 1}x",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SecurityChartPeriod.entries.forEach { period ->
+                    FilterChip(
+                        selected = selectedPeriod == period,
+                        onClick = { onPeriodSelected(period) },
+                        label = { Text(period.label) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = onPanLeftClick, enabled = viewport != null && viewport.panOffset < viewport.maxPanOffset) {
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Сдвиг влево")
+                    }
+                    IconButton(onClick = onPanRightClick, enabled = viewport != null && viewport.panOffset > 0) {
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Сдвиг вправо")
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = onZoomOutClick, enabled = chartZoomLevel > 0) {
+                        Icon(Icons.Filled.Remove, contentDescription = "Zoom out")
+                    }
+                    IconButton(onClick = onZoomResetClick, enabled = chartZoomLevel > 0 || chartPanOffset > 0) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Сбросить zoom")
+                    }
+                    IconButton(onClick = onZoomInClick, enabled = chartZoomLevel < 3 && candles.size > 7) {
+                        Icon(Icons.Filled.Add, contentDescription = "Zoom in")
+                    }
+                }
+            }
+
+            if (viewport == null && isLoading) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "Загружаем дневные свечи для графика...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            viewport?.let { chart ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HeadlineMetric(
+                        title = "Последнее закрытие",
+                        value = chart.latestClose.asChartPrice(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HeadlineMetric(
+                        title = "Тренд",
+                        value = chart.changePercent.asPercent(),
+                        valueColor = changeColor(chart.changePercent),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (isLoading) {
+                    Text(
+                        text = "Обновляем график, текущие точки уже доступны ниже.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                CandlestickPriceChart(
+                    viewport = chart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = chart.firstLabel.formatChartDateLabel(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Показано ${chart.visiblePoints} из ${chart.totalPoints}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = chart.lastLabel.formatChartDateLabel(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Мин: ${chart.minPrice.asChartPrice()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Макс: ${chart.maxPrice.asChartPrice()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                InlineMessageCard(
+                    message = errorMessage,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+
+            if (viewport == null && !isLoading && errorMessage.isNullOrBlank()) {
+                Text(
+                    text = "MOEX не вернул свечи для выбранного периода.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CandlestickPriceChart(
+    viewport: PriceChartViewport,
+    modifier: Modifier = Modifier,
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val axisTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val bullishCandleColor = MaterialTheme.colorScheme.primary
+    val bearishCandleColor = MaterialTheme.colorScheme.error
+
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(200.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End,
+            ) {
+                viewport.priceLevels.forEach { level ->
+                    Text(
+                        text = level.asChartPrice(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = axisTextColor,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    val points = viewport.points
+                    if (points.isEmpty()) return@Canvas
+
+                    val horizontalPadding = size.width * 0.02f
+                    val verticalPadding = size.height * 0.08f
+                    val chartWidth = (size.width - horizontalPadding * 2).coerceAtLeast(1f)
+                    val chartHeight = (size.height - verticalPadding * 2).coerceAtLeast(1f)
+                    val slotWidth = chartWidth / points.size.coerceAtLeast(1)
+                    val candleBodyWidth = (slotWidth * 0.55f).coerceAtLeast(4.dp.toPx())
+                    val range = (viewport.maxPrice - viewport.minPrice).takeIf { it > 0.0 } ?: 1.0
+
+                    viewport.priceLevels.forEach { level ->
+                        val y = priceToY(level, viewport.minPrice, range, chartHeight, verticalPadding, size.height)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(horizontalPadding, y),
+                            end = Offset(size.width - horizontalPadding, y),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+
+                    viewport.xAxisTicks.forEach { tick ->
+                        val x = horizontalPadding + slotWidth * tick.visibleIndex + slotWidth / 2f
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(x, verticalPadding),
+                            end = Offset(x, size.height - verticalPadding),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+
+                    points.forEachIndexed { index, point ->
+                        val centerX = horizontalPadding + slotWidth * index + slotWidth / 2f
+                        val highY = priceToY(point.high, viewport.minPrice, range, chartHeight, verticalPadding, size.height)
+                        val lowY = priceToY(point.low, viewport.minPrice, range, chartHeight, verticalPadding, size.height)
+                        val openY = priceToY(point.open, viewport.minPrice, range, chartHeight, verticalPadding, size.height)
+                        val closeY = priceToY(point.close, viewport.minPrice, range, chartHeight, verticalPadding, size.height)
+                        val candleColor = if (point.close >= point.open) {
+                            bullishCandleColor
+                        } else {
+                            bearishCandleColor
+                        }
+
+                        drawLine(
+                            color = candleColor,
+                            start = Offset(centerX, highY),
+                            end = Offset(centerX, lowY),
+                            strokeWidth = 1.5.dp.toPx(),
+                        )
+
+                        val bodyTop = minOf(openY, closeY)
+                        val bodyBottom = maxOf(openY, closeY)
+                        val bodyHeight = (bodyBottom - bodyTop).coerceAtLeast(2.dp.toPx())
+
+                        drawRect(
+                            color = candleColor,
+                            topLeft = Offset(centerX - candleBodyWidth / 2f, bodyTop),
+                            size = androidx.compose.ui.geometry.Size(candleBodyWidth, bodyHeight),
+                            style = Fill,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    viewport.xAxisTicks.forEach { tick ->
+                        Text(
+                            text = tick.label.formatChartDateLabel(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = axisTextColor,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun priceToY(
+    price: Double,
+    minPrice: Double,
+    range: Double,
+    chartHeight: Float,
+    verticalPadding: Float,
+    canvasHeight: Float,
+): Float {
+    val ratio = ((price - minPrice) / range).toFloat()
+    return canvasHeight - verticalPadding - ratio * chartHeight
 }
 
 @Composable
@@ -716,6 +1155,10 @@ private fun Double?.asPercent(): String = this?.let {
     String.format(Locale.US, "%s%.2f%%", sign, abs(it))
 } ?: "—"
 
+private fun Double?.asChartPrice(): String = this?.let {
+    String.format(Locale.US, "%.2f", it)
+} ?: "—"
+
 private fun Long?.asWholeNumber(): String = this?.let {
     String.format(Locale.US, "%,d", it)
 } ?: "—"
@@ -725,6 +1168,17 @@ private fun Long.asDateTime(): String = convertMillisToDateString(this)
 private fun Long?.asDateTime(): String = this?.let(::convertMillisToDateString) ?: "—"
 
 private fun String?.orDash(): String = this?.takeIf { it.isNotBlank() } ?: "—"
+
+private fun String?.formatChartDateLabel(): String {
+    val rawValue = this?.take(10).orEmpty()
+    if (rawValue.isBlank()) return "—"
+
+    return try {
+        LocalDate.parse(rawValue).format(DateTimeFormatter.ofPattern("dd.MM"))
+    } catch (_: DateTimeParseException) {
+        rawValue
+    }
+}
 
 @Composable
 private fun changeColor(changePercent: Double?): Color {
@@ -770,6 +1224,13 @@ private fun SecurityDetailsLoadedPreview() {
                 maturityDate = null,
                 lastPriceUpdatedAt = System.currentTimeMillis(),
             ),
+            priceChart = listOf(
+                PriceCandle(320.10, 321.84, 323.10, 319.80, 0.0, 1_250_000, "2026-06-20 00:00:00", "2026-06-20 23:59:59"),
+                PriceCandle(321.84, 319.30, 322.20, 318.70, 0.0, 1_180_000, "2026-06-23 00:00:00", "2026-06-23 23:59:59"),
+                PriceCandle(319.30, 323.45, 324.20, 318.90, 0.0, 1_340_000, "2026-06-24 00:00:00", "2026-06-24 23:59:59"),
+                PriceCandle(323.45, 322.50, 324.00, 321.60, 0.0, 1_090_000, "2026-06-25 00:00:00", "2026-06-25 23:59:59"),
+                PriceCandle(322.50, 325.10, 326.20, 322.00, 0.0, 1_420_000, "2026-06-26 00:00:00", "2026-06-26 23:59:59"),
+            ),
             aiAnalysisResult = AiAnalysisResult(
                 text = "Бумага демонстрирует умеренный рост на повышенном интересе участников рынка. Для уверенного вывода стоит дополнительно проверить новостной фон и секторную динамику.",
                 createdAt = System.currentTimeMillis(),
@@ -778,5 +1239,11 @@ private fun SecurityDetailsLoadedPreview() {
         onRetryClick = {},
         onRefreshClick = {},
         onAnalyzeWithAiClick = {},
+        onChartPeriodSelected = {},
+        onChartZoomInClick = {},
+        onChartZoomOutClick = {},
+        onChartZoomResetClick = {},
+        onChartPanLeftClick = {},
+        onChartPanRightClick = {},
     )
 }

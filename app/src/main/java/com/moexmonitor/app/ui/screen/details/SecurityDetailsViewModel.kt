@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moexmonitor.app.domain.models.SavedSecurity
+import com.moexmonitor.app.domain.usecase.GetSecurityPriceChartUseCase
 import com.moexmonitor.app.domain.usecase.GetSavedSecurityByIsinUseCase
 import com.moexmonitor.app.domain.usecase.RefreshSecurityUseCase
 import com.moexmonitor.app.domain.usecase.RequestAiAnalysisUseCase
@@ -24,6 +25,7 @@ import javax.inject.Inject
 class SecurityDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getSavedSecurityByIsinUseCase: GetSavedSecurityByIsinUseCase,
+    private val getSecurityPriceChartUseCase: GetSecurityPriceChartUseCase,
     private val refreshSecurityUseCase: RefreshSecurityUseCase,
     private val requestAiAnalysisUseCase: RequestAiAnalysisUseCase,
 ) : ViewModel() {
@@ -45,6 +47,12 @@ class SecurityDetailsViewModel @Inject constructor(
             SecurityDetailsUiAction.RetryClicked -> loadSecurityDetails(forceRefresh = false)
             SecurityDetailsUiAction.RefreshClicked -> loadSecurityDetails(forceRefresh = true)
             SecurityDetailsUiAction.AnalyzeWithAiClicked -> analyzeWithAi()
+            is SecurityDetailsUiAction.ChartPeriodSelected -> selectChartPeriod(action.period)
+            SecurityDetailsUiAction.ChartZoomInClicked -> changeChartZoom(delta = 1)
+            SecurityDetailsUiAction.ChartZoomOutClicked -> changeChartZoom(delta = -1)
+            SecurityDetailsUiAction.ChartZoomResetClicked -> resetChartViewport()
+            SecurityDetailsUiAction.ChartPanLeftClicked -> panChart(delta = chartPanStep())
+            SecurityDetailsUiAction.ChartPanRightClicked -> panChart(delta = -chartPanStep())
         }
     }
 
@@ -89,6 +97,7 @@ class SecurityDetailsViewModel @Inject constructor(
                 }
                 is AppResult.Success -> {
                     updateSecurity(result.data)
+                    loadPriceChart(result.data)
                 }
             }
         }
@@ -102,6 +111,109 @@ class SecurityDetailsViewModel @Inject constructor(
                 isRefreshing = false,
                 contentErrorMessage = null,
             )
+        }
+    }
+
+    private suspend fun loadPriceChart(security: SavedSecurity) {
+        val days = _uiState.value.selectedChartPeriod.days
+        _uiState.update { current ->
+            current.copy(
+                isChartLoading = true,
+                chartErrorMessage = null,
+            )
+        }
+
+        when (val result = getSecurityPriceChartUseCase(security, days = days)) {
+            is AppResult.Error -> {
+                _uiState.update { current ->
+                    current.copy(
+                        isChartLoading = false,
+                        chartErrorMessage = result.message,
+                    )
+                }
+            }
+
+            is AppResult.Success -> {
+                _uiState.update { current ->
+                    current.copy(
+                        isChartLoading = false,
+                        chartErrorMessage = null,
+                        priceChart = result.data,
+                        chartPanOffset = 0,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun selectChartPeriod(period: SecurityChartPeriod) {
+        val currentState = _uiState.value
+        if (currentState.selectedChartPeriod == period && currentState.priceChart.isNotEmpty()) {
+            return
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                selectedChartPeriod = period,
+                chartZoomLevel = 0,
+                chartPanOffset = 0,
+            )
+        }
+
+        currentState.security?.let { security ->
+            viewModelScope.launch {
+                loadPriceChart(security)
+            }
+        }
+    }
+
+    private fun changeChartZoom(delta: Int) {
+        _uiState.update { state ->
+            val nextZoom = (state.chartZoomLevel + delta).coerceIn(MIN_CHART_ZOOM_LEVEL, MAX_CHART_ZOOM_LEVEL)
+            val maxPan = maxPanOffset(state.priceChart.size, nextZoom)
+            state.copy(
+                chartZoomLevel = nextZoom,
+                chartPanOffset = state.chartPanOffset.coerceIn(0, maxPan),
+            )
+        }
+    }
+
+    private fun resetChartViewport() {
+        _uiState.update { state ->
+            state.copy(
+                chartZoomLevel = 0,
+                chartPanOffset = 0,
+            )
+        }
+    }
+
+    private fun panChart(delta: Int) {
+        _uiState.update { state ->
+            val maxPan = maxPanOffset(state.priceChart.size, state.chartZoomLevel)
+            state.copy(
+                chartPanOffset = (state.chartPanOffset + delta).coerceIn(0, maxPan),
+            )
+        }
+    }
+
+    private fun chartPanStep(): Int {
+        val visible = visibleCandlesCount(_uiState.value.priceChart.size, _uiState.value.chartZoomLevel)
+        return (visible / 3).coerceAtLeast(1)
+    }
+
+    private fun maxPanOffset(totalCandles: Int, zoomLevel: Int): Int {
+        val visible = visibleCandlesCount(totalCandles, zoomLevel)
+        return (totalCandles - visible).coerceAtLeast(0)
+    }
+
+    private fun visibleCandlesCount(totalCandles: Int, zoomLevel: Int): Int {
+        if (totalCandles <= 0) return 0
+
+        return when (zoomLevel) {
+            0 -> totalCandles
+            1 -> (totalCandles * 0.7f).toInt().coerceIn(MIN_VISIBLE_CANDLES, totalCandles)
+            2 -> (totalCandles * 0.5f).toInt().coerceIn(MIN_VISIBLE_CANDLES, totalCandles)
+            else -> (totalCandles * 0.35f).toInt().coerceIn(MIN_VISIBLE_CANDLES, totalCandles)
         }
     }
 
@@ -151,5 +263,11 @@ class SecurityDetailsViewModel @Inject constructor(
                 _uiEffect.emit(SecurityDetailsUiEffect.ShowSnackbar("Ошибка AI-анализа"))
             }
         }
+    }
+
+    private companion object {
+        const val MIN_VISIBLE_CANDLES = 7
+        const val MIN_CHART_ZOOM_LEVEL = 0
+        const val MAX_CHART_ZOOM_LEVEL = 3
     }
 }

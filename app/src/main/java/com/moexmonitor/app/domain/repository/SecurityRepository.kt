@@ -1,5 +1,6 @@
 package com.moexmonitor.app.domain.repository
 
+import com.moexmonitor.app.domain.models.PriceCandle
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.util.result.AppResult
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,11 @@ interface SecurityRepository {
     suspend fun removeSecurity(isin: String): AppResult<Int>
 
     suspend fun refreshSecurity(isin: String): AppResult<SavedSecurity>
+
+    suspend fun getSecurityPriceChart(
+        security: SavedSecurity,
+        days: Int = 30,
+    ): AppResult<List<PriceCandle>>
 
     suspend fun refreshAllSecurities(): AppResult<List<AppResult<SavedSecurity>>>
 

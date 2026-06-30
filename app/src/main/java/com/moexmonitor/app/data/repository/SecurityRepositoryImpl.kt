@@ -10,6 +10,7 @@ import com.moexmonitor.app.data.db.entity.SavedSecurityEntity
 import com.moexmonitor.app.data.repository.mapper.BondResponseResultToSavedSecurityEntityMapper
 import com.moexmonitor.app.data.repository.mapper.SavedSecurityEntityToSavedSecurityMapper
 import com.moexmonitor.app.data.repository.mapper.ShareResponseResultToSavedSecurityEntityMapper
+import com.moexmonitor.app.domain.models.PriceCandle
 import com.moexmonitor.app.domain.models.SavedSecurity
 import com.moexmonitor.app.domain.repository.SecurityRepository
 import com.moexmonitor.app.util.result.AppResult
@@ -18,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -130,15 +133,9 @@ class SecurityRepositoryImpl @Inject constructor(
             val sec = securitiesLocalDataSource.getSecurityByIsin(isin)
             if (sec == null) return AppResult.Error("Security with isin: $isin not added")
 
-            val market = when (sec.market.lowercase()) {
-                "shares" -> Market.SHARES
-                "bonds" -> Market.BONDS
-                else -> {
-                    return AppResult.Error(
-                        "Unsupported market value '${sec.market}' for saved security with isin: $isin",
-                    )
-                }
-            }
+            val market = sec.market.toMoexMarketOrError() ?: return AppResult.Error(
+                "Unsupported market value '${sec.market}' for saved security with isin: $isin",
+            )
 
             when (
                 val newValue = moexRemoteDataSource.getStockInfoByBoardIdAndSecId(
@@ -170,6 +167,35 @@ class SecurityRepositoryImpl @Inject constructor(
             throw error
         } catch (error: Throwable) {
             return AppResult.Error("Failed to refresh security with isin:$isin", error)
+        }
+    }
+
+    override suspend fun getSecurityPriceChart(
+        security: SavedSecurity,
+        days: Int,
+    ): AppResult<List<PriceCandle>> {
+        return try {
+            require(days > 0) { "Days for price chart must be greater than zero" }
+
+            val market = security.market.toMoexMarketOrError()
+                ?: return AppResult.Error(
+                    "Unsupported market value '${security.market}' for saved security with isin: ${security.isin}",
+                )
+
+            val till = LocalDate.now()
+            val from = till.minusDays(days.toLong() - 1)
+
+            moexRemoteDataSource.getPriceCandles(
+                market = market,
+                boardId = security.effectiveBoardId,
+                secId = security.secid,
+                from = from.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                till = till.format(DateTimeFormatter.ISO_LOCAL_DATE),
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            AppResult.Error("Failed to load price chart for security with isin:${security.isin}", error)
         }
     }
 
@@ -304,5 +330,13 @@ class SecurityRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "SecurityRepositoryImpl"
+    }
+
+    private fun String.toMoexMarketOrError(): Market? {
+        return when (lowercase()) {
+            "shares" -> Market.SHARES
+            "bonds" -> Market.BONDS
+            else -> null
+        }
     }
 }
