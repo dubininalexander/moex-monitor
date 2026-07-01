@@ -1,1367 +1,472 @@
-# Архитектура проекта: MOEX Monitor
+# Архитектура проекта `MOEX Monitor`
 
-Документ описывает рекомендуемую архитектуру проекта `MOEX Monitor` на базе подхода `MVVM + Repository + UseCase` с учётом текущих требований приложения:
-- получение данных из `MOEX ISS API`;
-- локальное хранение через `Room`;
-- фильтр и пользовательские настройки;
-- автообновление данных;
-- интеграция с `GigaChat`;
-- постепенное развитие от MVP к более полной версии.
+Документ описывает **текущее состояние кода**, а не целевую или плановую архитектуру. На июль 2026 проект представляет собой Android-приложение на `Jetpack Compose` с архитектурой уровня `MVVM + Repository + UseCase`, `Hilt` для DI, `Room` для локального хранения и `Retrofit` для интеграции с `MOEX ISS` и `GigaChat`.
 
 ---
 
-## 1. Зачем нужна эта архитектура
+## 1. Архитектурный стиль
 
-Для `MOEX Monitor` есть сразу несколько независимых зон ответственности:
-- UI и экраны приложения;
-- состояние экранов и пользовательские действия;
-- бизнес-логика добавления/удаления бумаг;
-- поиск бумаги по `ISIN`;
-- получение рыночных данных из `MOEX ISS API`;
-- локальный кэш через `Room`;
-- хранение пользовательского фильтра;
-- интеграция с `GigaChat`.
-
-Если всё это складывать в `Activity` или `ViewModel`, код быстро станет трудно поддерживать. Поэтому приложение лучше разделить на слои:
-- `ui` — отображение и взаимодействие с пользователем;
-- `domain` — бизнес-логика и use cases;
-- `data` — работа с API, БД и настройками;
-- `di` — сборка зависимостей;
-- `util` — общие вспомогательные вещи.
-
----
-
-## 2. Базовый принцип
-
-Архитектура строится вокруг следующего правила:
+В кодовой базе используется практичный вариант многослойной архитектуры:
 
 ```text
-UI не должен напрямую работать с Retrofit, Room или внешним API.
-```
-
-Поток данных должен быть таким:
-
-```text
-Composable / Screen
+Compose UI
     -> ViewModel
         -> UseCase
-            -> Repository
-                -> RemoteDataSource / LocalDataSource / Preferences
+            -> Repository interface
+                -> Repository implementation
+                    -> Remote / Local DataSource
+                        -> Retrofit / Room
 ```
 
----
-
-## 3. Слои архитектуры
-
-### 3.1 UI layer
-
-Сюда входят:
-- `Composable`-экраны;
-- UI-компоненты;
-- `ViewModel`;
-- `UiState`;
-- обработка пользовательских действий.
-
-UI-слой должен:
-- отображать состояние;
-- отправлять пользовательские действия в `ViewModel`;
-- не содержать сетевой логики;
-- не работать с БД напрямую;
-- не содержать бизнес-правила уровня приложения.
-
-### 3.2 Domain layer
-
-Сюда входят:
-- доменные модели;
-- `UseCase`;
-- интерфейсы репозиториев;
-- бизнес-правила приложения.
-
-Примеры use cases:
-- `AddSecurityByIsinUseCase`
-- `RemoveSecurityUseCase`
-- `RefreshSecurityUseCase`
-- `RefreshAllSecuritiesUseCase`
-- `GetSecurityDetailsUseCase`
-- `RequestAiAnalysisUseCase`
-- `ObserveFilterUseCase`
-- `SetFilterUseCase`
-
-Именно здесь удобно хранить правила:
-- нельзя добавить бумагу дважды;
-- максимум 50 бумаг;
-- сначала поиск по `ISIN`, потом работа по `SECID`;
-- AI-анализ должен запускаться вручную.
-
-### 3.3 Data layer
-
-Сюда входят:
-- API-клиенты;
-- DTO;
-- `Room` entities и `DAO`;
-- data sources;
-- реализации репозиториев;
-- мапперы между DTO / Entity / Domain.
-
-Data-слой отвечает за техническую реализацию доступа к данным:
-- как отправить запрос к `MOEX ISS API`;
-- как сохранить данные в `Room`;
-- как прочитать фильтр из `DataStore`;
-- как получить ответ от `GigaChat`.
-
-### 3.4 DI layer
-
-Сюда входят:
-- провайдеры зависимостей;
-- модули `Hilt` или `Koin`;
-- wiring для `Room`, `Retrofit`, `Repository`, `UseCase`.
-
-### 3.5 Util layer
-
-Сюда входят:
-- форматтеры;
-- константы;
-- result wrappers;
-- общие расширения;
-- валидаторы.
+Это не "чистая архитектура ради чистой архитектуры", а прикладное разделение ответственности:
+- `ui` отвечает за экраны, `UiState`, `UiAction`, `UiEffect`;
+- `domain` хранит доменные модели, интерфейсы репозиториев и use case-сценарии;
+- `data` реализует работу с API, БД, маппингом и источниками данных;
+- `di` собирает граф зависимостей через `Hilt`;
+- `util` содержит общие типы и утилиты, например `AppResult`.
 
 ---
 
-## 4. Почему именно MVVM + Repository + UseCase
+## 2. Текущая структура пакетов
 
-### Почему `MVVM`
-
-`MVVM` хорошо подходит для `Android + Jetpack Compose`, потому что:
-- `ViewModel` удобно переживает lifecycle;
-- `Compose` хорошо работает с `StateFlow` / `UiState`;
-- UI остаётся декларативным;
-- логика состояния не утекает в `Activity`.
-
-`ViewModel` должна:
-- получать данные через use cases;
-- преобразовывать их в `UiState`;
-- обрабатывать пользовательские действия;
-- управлять загрузкой, ошибками и пустыми состояниями.
-
-### Почему `Repository`
-
-`Repository` нужен как единая точка доступа к данным. Он скрывает от `ViewModel` и `UseCase` такие детали:
-- из сети пришли данные или из БД;
-- как именно работает `MOEX ISS API`;
-- как выбирается `SECID/BOARDID`;
-- как кэшируются котировки;
-- где хранится фильтр пользователя.
-
-### Почему `UseCase`
-
-`UseCase` нужен, когда операция — это не просто один вызов метода, а отдельный бизнес-сценарий.
-
-Примеры:
-- добавить бумагу по `ISIN`;
-- обновить все бумаги;
-- получить детальную информацию;
-- запросить AI-анализ;
-- сохранить выбранный фильтр.
-
----
-
-## 5. Рекомендуемая структура папок
-
-Ниже — рекомендуемая структура внутри `app/src/main/java/com/moexmonitor/app/`.
+Актуальная структура внутри `app/src/main/java/com/moexmonitor/app/`:
 
 ```text
 com/moexmonitor/app/
 ├── MainActivity.kt
-├── MoexMonitorApp.kt
-│
-├── di/
-│   ├── AppModule.kt
-│   ├── DatabaseModule.kt
-│   ├── NetworkModule.kt
-│   ├── RepositoryModule.kt
-│   └── UseCaseModule.kt
-│
+├── MoexMonitorApplication.kt
 ├── data/
 │   ├── api/
-│   │   ├── moex/
-│   │   │   ├── MoexApi.kt
-│   │   │   ├── dto/
-│   │   │   └── mapper/
-│   │   └── gigachat/
-│   │       ├── GigaChatApi.kt
-│   │       ├── dto/
-│   │       └── mapper/
-│   ├── db/
-│   │   ├── AppDatabase.kt
-│   │   ├── entity/
-│   │   ├── dao/
-│   │   └── mapper/
-│   ├── datastore/
-│   │   ├── UserPreferencesDataStore.kt
-│   │   └── PreferencesKeys.kt
+│   │   ├── gigachat/
+│   │   └── moex/
 │   ├── datasource/
-│   │   ├── remote/
-│   │   └── local/
+│   │   ├── local/
+│   │   └── remote/
+│   ├── db/
+│   │   ├── dao/
+│   │   └── entity/
 │   └── repository/
-│       ├── SecuritiesRepositoryImpl.kt
-│       ├── PricesRepositoryImpl.kt
-│       ├── AiAnalysisRepositoryImpl.kt
-│       └── UserPreferencesRepositoryImpl.kt
-│
+├── di/
 ├── domain/
-│   ├── model/
-│   │   ├── Security.kt
-│   │   ├── SecurityType.kt
-│   │   ├── MarketType.kt
-│   │   ├── PriceSnapshot.kt
-│   │   ├── SecurityDetails.kt
-│   │   ├── AiAnalysis.kt
-│   │   ├── FilterType.kt
-│   │   └── AppError.kt
+│   ├── models/
 │   ├── repository/
-│   │   ├── SecuritiesRepository.kt
-│   │   ├── PricesRepository.kt
-│   │   ├── AiAnalysisRepository.kt
-│   │   └── UserPreferencesRepository.kt
 │   └── usecase/
-│       ├── AddSecurityByIsinUseCase.kt
-│       ├── RemoveSecurityUseCase.kt
-│       ├── ObserveSavedSecuritiesUseCase.kt
-│       ├── RefreshSecurityUseCase.kt
-│       ├── RefreshAllSecuritiesUseCase.kt
-│       ├── GetSecurityDetailsUseCase.kt
-│       ├── RequestAiAnalysisUseCase.kt
-│       ├── ObserveFilterUseCase.kt
-│       └── SetFilterUseCase.kt
-│
 ├── ui/
 │   ├── navigation/
-│   │   ├── AppNavGraph.kt
-│   │   ├── Destinations.kt
-│   │   └── NavArguments.kt
 │   ├── screen/
-│   │   ├── list/
 │   │   ├── add/
 │   │   ├── details/
-│   │   └── analysis/
-│   ├── component/
-│   │   ├── SecurityCard.kt
-│   │   ├── FilterChips.kt
-│   │   ├── ErrorState.kt
-│   │   ├── EmptyState.kt
-│   │   └── LoadingState.kt
+│   │   └── watchlist/
 │   └── theme/
-│       ├── Color.kt
-│       ├── Theme.kt
-│       └── Type.kt
-│
-└── util/
-    ├── result/
-    │   ├── AppResult.kt
-    │   └── ErrorMapper.kt
-    ├── formatter/
-    │   ├── PriceFormatter.kt
-    │   ├── PercentFormatter.kt
-    │   └── DateTimeFormatter.kt
-    ├── validation/
-    │   └── IsinValidator.kt
-    └── dispatcher/
-        └── AppDispatchers.kt
-```
-
----
-
-## 6. Что где должно лежать
-
-### `ui/`
-
-Здесь лежит:
-- всё, что связано с отрисовкой;
-- navigation;
-- `Composable`;
-- `ViewModel`;
-- `UiState`.
-
-Здесь не должно лежать:
-- `Retrofit` вызовов;
-- `Room DAO`;
-- логики парсинга ответов `MOEX`;
-- логики сохранения в БД.
-
-### `domain/model/`
-
-Здесь лежат чистые модели, с которыми удобно работать в приложении:
-- `Security`
-- `PriceSnapshot`
-- `SecurityDetails`
-- `AiAnalysis`
-
-Это не DTO и не Entity.
-
-### `domain/repository/`
-
-Здесь лежат интерфейсы репозиториев:
-- `SecuritiesRepository`
-- `PricesRepository`
-- `AiAnalysisRepository`
-- `UserPreferencesRepository`
-
-### `domain/usecase/`
-
-Здесь лежит логика сценариев приложения.
-
-Например `AddSecurityByIsinUseCase` должен:
-- провалидировать `ISIN`;
-- проверить лимит 50;
-- проверить дубликат;
-- выполнить поиск в `MOEX`;
-- определить `SECID`, `BOARDID`, `market`;
-- сохранить бумагу в локальную БД.
-
-### `data/api/moex/`
-
-Здесь лежит всё, что связано с `MOEX ISS API`:
-- `Retrofit` interface;
-- DTO;
-- парсеры табличных ответов;
-- мапперы API -> domain/data models.
-
-### `data/api/gigachat/`
-
-Здесь лежит:
-- клиент `GigaChat`;
-- DTO запроса и ответа;
-- маппинг результата анализа.
-
-### `data/db/`
-
-Здесь лежит:
-- `Room Database`;
-- `Entity`;
-- `DAO`;
-- мапперы Entity -> Domain.
-
-### `data/datasource/`
-
-Здесь лежит прослойка над конкретными источниками данных.
-
-Примеры:
-- `MoexRemoteDataSource` — инкапсулирует сетевые вызовы в `MOEX`;
-- `SecurityLocalDataSource` — инкапсулирует работу с `SecurityDao`;
-- `PreferencesLocalDataSource` — работает с фильтром и настройками.
-
-### `data/repository/`
-
-Здесь лежат реализации domain-репозиториев. Их задача — связать remote data sources, local data sources, preferences и мапперы.
-
-### `di/`
-
-Здесь лежит вся сборка зависимостей проекта.
-
-### `util/`
-
-Здесь лежит то, что не относится строго к одному экрану или слою.
-
----
-
-## 7. Минимальный набор папок для старта MVP
-
-Если не хочется сразу создавать весь объём структуры, можно начать с упрощённой версии:
-
-```text
-com/moexmonitor/app/
-├── MainActivity.kt
-├── di/
-├── data/
-│   ├── api/
-│   ├── db/
-│   ├── repository/
-│   └── datastore/
-├── domain/
-│   ├── model/
-│   ├── repository/
-│   └── usecase/
-├── ui/
-│   ├── navigation/
-│   ├── screen/
-│   └── component/
 └── util/
 ```
 
-То есть на старте можно не дробить всё слишком мелко, но логические границы слоёв лучше сохранить сразу.
+Ключевое отличие от старых планов: в проекте **нет отдельных слоёв `datastore`, `analysis screen`, `component/` на уровне всего UI** и **нет отдельного экрана AI-анализа**. AI и график встроены прямо в экран деталей бумаги.
 
 ---
 
-## 8. Как связаны папки между собой
+## 3. Точки входа приложения
 
-Допустимые зависимости:
+### `MoexMonitorApplication`
+Файл: `app/src/main/java/com/moexmonitor/app/MoexMonitorApplication.kt`
 
-```text
-ui -> domain
-ui -> util
+- помечен `@HiltAndroidApp`;
+- инициализирует Hilt-граф приложения.
 
-domain -> (не должен зависеть от ui)
+### `MainActivity`
+Файл: `app/src/main/java/com/moexmonitor/app/MainActivity.kt`
 
-data -> domain
+- помечена `@AndroidEntryPoint`;
+- остаётся тонким host-компонентом;
+- вызывает только `MoexMonitorTheme { MoexApp() }`.
 
-di -> data + domain
-```
+### `MoexApp`
+Файл: `app/src/main/java/com/moexmonitor/app/ui/MoexApp.kt`
 
-Нежелательно:
-- `ui` напрямую зависит от `data/api`;
-- `ui` напрямую зависит от `data/db`;
-- `domain` зависит от `ui`;
-- `domain` зависит от Android framework;
-- `Composable` вызывает `Retrofit`.
-
----
-
-## 9. Пример потока выполнения
-
-### Добавление бумаги по `ISIN`
-
-```text
-AddSecurityScreen
-    -> AddSecurityViewModel
-        -> AddSecurityByIsinUseCase
-            -> SecuritiesRepository
-                -> MoexRemoteDataSource
-                -> SecurityLocalDataSource
-```
-
-### Автообновление списка
-
-```text
-SecuritiesListScreen
-    -> SecuritiesListViewModel
-        -> RefreshAllSecuritiesUseCase
-            -> SecuritiesRepository / PricesRepository
-                -> MoexRemoteDataSource
-                -> PriceLocalDataSource
-```
-
-### AI-анализ
-
-```text
-SecurityDetailsScreen
-    -> SecurityDetailsViewModel
-        -> RequestAiAnalysisUseCase
-            -> AiAnalysisRepository
-                -> GigaChatRemoteDataSource
-                -> AiAnalysisLocalDataSource
-```
+- создаёт `NavController` через `rememberNavController()`;
+- передаёт его в `AppNavHost`.
 
 ---
 
-## 10. Где должны лежать тесты
+## 4. Навигация и состав экранов
+
+Файлы:
+- `ui/navigation/AppNavHost.kt`
+- `ui/navigation/Destinations.kt`
+
+В приложении сейчас три маршрута:
 
 ```text
-app/src/test/java/com/moexmonitor/app/
-├── data/
-│   ├── api/
-│   ├── mapper/
-│   └── repository/
-├── domain/
-│   ├── usecase/
-│   └── validation/
-└── util/
+watchlist
+add_security
+security_details/{isin}
 ```
 
-Инструментальные UI-тесты:
+### Реально существующие экраны
+- `WatchlistScreen` — главный экран списка бумаг;
+- `AddSecurityScreen` — добавление бумаги по `ISIN`;
+- `SecurityDetailsScreen` — детали бумаги, график свечей и AI-анализ.
 
-```text
-app/src/androidTest/java/com/moexmonitor/app/
-└── ui/
-    ├── list/
-    ├── add/
-    ├── details/
-    └── analysis/
-```
-
----
-
-## 11. Практические правила, чтобы не переусложнить проект
-
-### Хорошо
-- держать `ViewModel` тонкой;
-- выносить сценарии в `UseCase`;
-- хранить маппинг отдельно;
-- разделять `DTO`, `Entity`, `Domain Model`;
-- использовать `Repository` как единую точку доступа к данным.
-
-### Плохо
-- вызывать `Retrofit` из `ViewModel`;
-- использовать `Room Entity` прямо в UI;
-- класть всю бизнес-логику в `Composable`;
-- создавать слишком много абстракций без необходимости;
-- делать use case для совсем тривиального геттера без пользы.
+### Чего сейчас нет
+- отдельного `analysis/{isin}` маршрута;
+- отдельного route-слоя для каждого экрана;
+- многомодульной навигации.
 
 ---
 
-## 12. Практическая рекомендация именно для этого проекта
+## 5. Domain layer
 
-Для `MOEX Monitor` лучше использовать умеренно чистую структуру:
-- `MVVM` для UI;
-- `Repository` для доступа к данным;
-- `UseCase` для значимых сценариев;
-- `Room` как локальный источник истины для watchlist и snapshot'ов;
-- `DataStore` для фильтра и мелких настроек;
-- отдельные мапперы для `MOEX`, потому что API табличный;
-- отдельный пакет для `GigaChat`, чтобы не смешивать две интеграции.
+Пакет: `app/src/main/java/com/moexmonitor/app/domain/`
 
----
+### 5.1 Доменные модели
 
-## 13. Что можно упростить на старте
+#### `SavedSecurity`
+Файл: `domain/models/SavedSecurity.kt`
 
-На MVP можно не создавать всё из списка сразу. Можно начать с:
-- одного `SecuritiesRepository`;
-- одного `MoexRemoteDataSource`;
-- одного `SecurityDao` и одного `PriceSnapshotDao`;
-- экранов `list`, `add`, `details`;
-- 3–5 ключевых use cases вместо полного набора.
+Главная модель приложения. Содержит:
+- идентификаторы инструмента (`isin`, `secid`, `effectiveBoardId`);
+- метаданные (`shortName`, `fullName`, `group`, `market`);
+- тип бумаги через `SavedSecurityType`;
+- рыночные данные (`lastPrice`, `changePercent`, `volumeToday` и др.);
+- облигационные поля (`yield`, `couponValue`, `maturityDate` и т.д.);
+- временные метки (`addedAt`, `lastResolvedAt`, `lastPriceUpdatedAt`).
 
----
+#### `SavedSecurityType`
+Это `sealed interface`, а не enum:
+- `Share`
+- `Bond`
+- `Unknown(type: String)`
 
-## 14. Итог
+#### Другие модели
+- `PriceCandle` — дневная свеча для графика;
+- `AiAnalysisResult` — результат текстового AI-анализа.
 
-Рекомендуемая архитектура для `MOEX Monitor`:
+### 5.2 Интерфейсы репозиториев
 
-```text
-MVVM + Repository + UseCase
-```
+#### `SecurityRepository`
+Файл: `domain/repository/SecurityRepository.kt`
 
-потому что она:
-- хорошо подходит для `Android + Compose`;
-- отделяет UI от источников данных;
-- упрощает тестирование;
-- помогает работать с `MOEX ISS API`, `Room` и `GigaChat` без хаоса;
-- позволяет начать с MVP и не ломать архитектуру при дальнейшем росте проекта.
+Текущий контракт включает:
+- `addSecurityByIsin(...)`
+- `getSavedSecurities()`
+- `observeSavedSecurities()`
+- `getSavedSecurityByIsin(...)`
+- `removeSecurity(...)`
+- `refreshSecurity(...)`
+- `getSecurityPriceChart(...)`
+- `refreshAllSecurities()`
+- `getSecuritiesCount()`
 
-Главная идея:
+#### `GigaChatRepository`
+Файл: `domain/repository/GigaChatRepository.kt`
 
-```text
-UI показывает состояние.
-ViewModel управляет экраном.
-UseCase реализует сценарий.
-Repository решает, откуда брать данные.
-Data layer работает с API, БД и настройками.
-```
-# Архитектура проекта: MOEX Monitor
+Содержит один сценарий:
+- `askGigaChat(userQuestion: String)`
 
-Документ описывает рекомендуемую архитектуру проекта `MOEX Monitor` на базе подхода `MVVM + Repository + UseCase` с учётом текущих требований приложения:
-- получение данных из `MOEX ISS API`;
-- локальное хранение через `Room`;
-- фильтр и пользовательские настройки;
-- автообновление данных;
-- интеграция с `GigaChat`;
-- постепенное развитие от MVP к более полной версии.
+### 5.3 UseCase-слой
 
----
+Пакет: `domain/usecase/`
 
-## 1. Зачем нужна эта архитектура
-
-Для `MOEX Monitor` есть сразу несколько независимых зон ответственности:
-- UI и экраны приложения;
-- состояние экранов и пользовательские действия;
-- бизнес-логика добавления/удаления бумаг;
-- поиск бумаги по `ISIN`;
-- получение рыночных данных из `MOEX ISS API`;
-- локальный кэш через `Room`;
-- хранение пользовательского фильтра;
-- интеграция с `GigaChat`;
-- тестирование бизнес-логики отдельно от Android UI.
-
-Если всё это складывать в `Activity` или `ViewModel`, код быстро станет трудно поддерживать.
-
-Поэтому для проекта рекомендуется разделить приложение на слои:
-- `ui` — отображение и взаимодействие с пользователем;
-- `domain` — бизнес-логика и use cases;
-- `data` — работа с API, БД и настройками;
-- `di` — сборка зависимостей;
-- `util` — общие вспомогательные вещи.
-
----
-
-## 2. Базовый принцип
-
-Архитектура строится вокруг следующего правила:
-
-```text
-UI не должен напрямую работать с Retrofit, Room или внешним API.
-```
-
-Поток данных должен быть таким:
-
-```text
-Composable / Screen
-    -> ViewModel
-        -> UseCase
-            -> Repository
-                -> RemoteDataSource / LocalDataSource / Preferences
-```
-
-И обратно:
-
-```text
-RemoteDataSource / LocalDataSource
-    -> Repository
-        -> UseCase
-            -> ViewModel
-                -> UiState
-                    -> Composable / Screen
-```
-
----
-
-## 3. Слои архитектуры
-
-## 3.1 UI layer
-
-### Что входит
-- `Composable`-экраны;
-- UI-компоненты;
-- `ViewModel`;
-- `UiState`;
-- `UiEvent` или обработка пользовательских действий.
-
-### Задача слоя
-UI-слой должен:
-- отображать состояние;
-- отправлять пользовательские действия в `ViewModel`;
-- не содержать сетевой логики;
-- не работать с БД напрямую;
-- не содержать бизнес-правила уровня приложения.
-
-### Примеры задач UI
-- показать список бумаг;
-- показать экран добавления бумаги;
-- отобразить ошибку или пустое состояние;
-- показать результат анализа от `GigaChat`.
-
----
-
-## 3.2 Domain layer
-
-### Что входит
-- доменные модели;
-- `UseCase`;
-- интерфейсы репозиториев при желании;
-- бизнес-правила приложения.
-
-### Задача слоя
-Domain-слой должен описывать, **что делает приложение**, а не **как именно это реализовано технически**.
-
-### Примеры use cases
+Актуальные use case-классы:
 - `AddSecurityByIsinUseCase`
-- `RemoveSecurityUseCase`
-- `RefreshSecurityUseCase`
-- `RefreshAllSecuritiesUseCase`
-- `GetSecurityDetailsUseCase`
+- `GetSavedSecuritiesUseCase`
+- `GetSavedSecurityByIsinUseCase`
+- `GetSecurityPriceChartUseCase`
 - `ObserveSavedSecuritiesUseCase`
+- `RefreshAllSecuritiesUseCase`
+- `RefreshSecurityUseCase`
+- `RemoveSecurityUseCase`
 - `RequestAiAnalysisUseCase`
-- `ObserveFilterUseCase`
-- `SetFilterUseCase`
+- `SmartRefreshSecuritiesUseCases`
 
-### Почему это важно
-Именно здесь удобно хранить правила:
-- нельзя добавить бумагу дважды;
-- максимум 50 бумаг;
-- сначала поиск по `ISIN`, потом работа по `SECID`;
-- бумага может быть акцией или облигацией;
-- AI-анализ должен запускаться вручную;
-- автообновление и ручное обновление не должны конфликтовать.
+Большинство use case-ов — тонкие обёртки над `SecurityRepository`. Исключения:
+- `RequestAiAnalysisUseCase` строит prompt по `SavedSecurity` и превращает текстовый ответ в `AiAnalysisResult`;
+- `SmartRefreshSecuritiesUseCases` реализует отдельную orchestration-логику параллельного обновления watchlist.
 
 ---
 
-## 3.3 Data layer
+## 6. Data layer
 
-### Что входит
-- API-клиенты;
-- DTO;
-- `Room` entities и `DAO`;
-- data sources;
-- реализации репозиториев;
-- мапперы между DTO / Entity / Domain.
+Пакет: `app/src/main/java/com/moexmonitor/app/data/`
 
-### Задача слоя
-Data-слой отвечает за техническую реализацию доступа к данным:
-- как отправить запрос к `MOEX ISS API`;
-- как сохранить данные в `Room`;
-- как прочитать фильтр из `DataStore`;
-- как получить ответ от `GigaChat`.
+### 6.1 Remote API: MOEX
 
-### Важное правило
-Data-слой можно менять без переписывания UI.
+Пакет: `data/api/moex/`
 
-Например:
-- можно заменить формат хранения фильтра;
-- можно поменять сетевой клиент;
-- можно изменить стратегию кэширования;
-- можно внедрить мок-источник данных для тестов.
+#### `MoexApiInterface`
+Файл: `data/api/moex/MoexApiInterface.kt`
 
----
+Содержит endpoints:
+- поиск бумаги по `ISIN` через `iss/securities.json`;
+- получение текущих данных по облигации;
+- получение текущих данных по акции;
+- получение дневных свечей `candles.json`.
 
-## 3.4 DI layer
+#### `MoexRemoteDataSource`
+Файл: `data/datasource/remote/MoexRemoteDataSource.kt`
 
-### Что входит
-- провайдеры зависимостей;
-- модули `Hilt` или `Koin`;
-- wiring для `Room`, `Retrofit`, `Repository`, `UseCase`.
+Отвечает за:
+- resolve бумаги по `ISIN`;
+- выбор лучшего кандидата из поисковой выдачи;
+- загрузку текущих данных по `market + boardId + secId`;
+- загрузку свечей для графика;
+- преобразование raw-ответов `MOEX` в типизированные модели.
 
-### Задача слоя
-Собрать приложение из зависимостей в одном месте, чтобы они не создавались хаотично по всему проекту.
+Для текущей цены используется discriminated union:
+- `StockResponseResult.ShareResponseResult`
+- `StockResponseResult.BondResponseResult`
 
----
+### 6.2 Remote API: GigaChat
 
-## 3.5 Util layer
+Пакеты:
+- `data/api/gigachat/`
+- `data/datasource/remote/GigaChatDataSource.kt`
+- `data/repository/GigaChatRepositoryImpl.kt`
 
-### Что входит
-- форматтеры;
-- константы;
-- result wrappers;
-- общие расширения;
-- валидаторы.
+Слой GigaChat сейчас реализован отдельно от MOEX и включает:
+- сетевой API сервис;
+- получение access token;
+- запрос ответа модели;
+- кеширование токена в памяти;
+- повторный запрос при `401` с принудительным обновлением токена.
 
-### Примеры
-- форматирование цены;
-- форматирование даты обновления;
-- валидация `ISIN`;
-- типизированные ошибки;
-- сетевые utility-функции.
+### 6.3 Локальная база данных
 
----
+Пакет: `data/db/`
 
-## 4. Почему именно MVVM + Repository + UseCase
+`Room` хранит:
+- сохранённые бумаги пользователя;
+- последние snapshot-данные цен.
 
-## 4.1 Почему `MVVM`
+Реально используются две таблицы:
+- `security_entities`
+- `price_snapshot`
 
-`MVVM` хорошо подходит для `Android + Jetpack Compose`, потому что:
-- `ViewModel` удобно переживает lifecycle;
-- `Compose` хорошо работает с `StateFlow` / `UiState`;
-- UI остаётся декларативным;
-- логика состояния не утекает в `Activity`.
+Подробная схема описана в `docs/database-architecture.md`.
 
-### Роль `ViewModel`
-`ViewModel` должна:
-- получать данные через use cases;
-- преобразовывать их в `UiState`;
-- обрабатывать пользовательские действия;
-- управлять загрузкой, ошибками и пустыми состояниями.
+### 6.4 Local data sources
 
-`ViewModel` не должна:
-- напрямую ходить в `Retrofit`;
-- напрямую работать с `Room DAO`;
-- содержать всю бизнес-логику приложения.
+Пакет: `data/datasource/local/`
 
----
+Актуальные классы:
+- `SecuritiesLocalDataSource`
+- `PriceSnapshotLocalDataSource`
 
-## 4.2 Почему `Repository`
+Они инкапсулируют вызовы `DAO` и уводят операции в `Dispatchers.IO`.
 
-`Repository` нужен как единая точка доступа к данным.
+### 6.5 Repository implementations
 
-Он скрывает от `ViewModel` и `UseCase` такие детали:
-- из сети пришли данные или из БД;
-- как именно работает `MOEX ISS API`;
-- как выбирается `SECID/BOARDID`;
-- как кэшируются котировки;
-- где хранится фильтр пользователя.
+#### `SecurityRepositoryImpl`
+Файл: `data/repository/SecurityRepositoryImpl.kt`
 
-### Пример пользы
-Для UI не важно, откуда пришёл список бумаг:
-- из `Room`;
-- после синхронизации с `MOEX`;
-- из тестового fake-репозитория.
+Связывает:
+- `MoexRemoteDataSource`
+- `SecuritiesLocalDataSource`
+- `PriceSnapshotLocalDataSource`
+- data/repository мапперы
 
-UI просто получает данные от `UseCase`.
+Ключевые правила, уже реализованные в коде:
+- лимит watchlist — `50` бумаг;
+- повторное добавление той же бумаги по `ISIN` запрещено;
+- после resolve сохраняются `secid`, `market`, `effectiveBoardId`;
+- refresh использует уже сохранённые идентификаторы, а не выполняет новый resolve;
+- initial price snapshot сохраняется best-effort: бумага может быть сохранена, даже если первый snapshot не записался.
+
+#### `GigaChatRepositoryImpl`
+Файл: `data/repository/GigaChatRepositoryImpl.kt`
+
+Отвечает за:
+- кеширование access token в памяти;
+- вызов `GigaChatDataSource`;
+- retry после `401`.
 
 ---
 
-## 4.3 Почему `UseCase`
+## 7. Presentation / UI layer
 
-`UseCase` нужен, когда операция — это не просто один вызов метода, а отдельный бизнес-сценарий.
+Пакет: `app/src/main/java/com/moexmonitor/app/ui/`
 
-Примеры:
-- добавить бумагу по `ISIN`;
-- обновить все бумаги;
-- получить детальную информацию;
-- запросить AI-анализ;
-- сохранить выбранный фильтр.
+### 7.1 Watchlist feature
 
-### Польза
-- логика становится явной;
-- её проще тестировать;
-- она не размазывается по `ViewModel`;
-- её можно переиспользовать в нескольких экранах.
+Пакет: `ui/screen/watchlist/`
 
----
+Основные файлы:
+- `WatchlistScreen.kt`
+- `WatchlistScreenContent.kt`
+- `WatchlistViewModel.kt`
+- `WatchlistUiState.kt`
+- `WatchlistUiAction.kt`
+- `WatchlistUiEffect.kt`
+- `WatchlistToolbar.kt`
+- `WatchlistItemsList.kt`
+- `WatchlistItemCard.kt`
+- `WatchlistFiltersSelected.kt`
+- `WathlistStatusMessage.kt`
 
-## 5. Рекомендуемая структура папок
+Что уже умеет экран:
+- показывать список бумаг из `Room Flow`;
+- открывать экран добавления;
+- открывать экран деталей;
+- удалять бумагу;
+- запускать smart refresh;
+- искать по названию или `ISIN`;
+- фильтровать `ALL / SHARES / BONDS`;
+- сортировать;
+- переключать `COMPACT / DETAILED`;
+- включать группировку по типу.
 
-Ниже — рекомендуемая структура внутри `app/src/main/java/com/moexmonitor/app/`.
+### 7.2 Add feature
 
-```text
-com/moexmonitor/app/
-├── MainActivity.kt
-├── MoexMonitorApp.kt
-│
-├── di/
-│   ├── AppModule.kt
-│   ├── DatabaseModule.kt
-│   ├── NetworkModule.kt
-│   ├── RepositoryModule.kt
-│   └── UseCaseModule.kt
-│
-├── data/
-│   ├── api/
-│   │   ├── moex/
-│   │   │   ├── MoexApi.kt
-│   │   │   ├── MoexSearchApi.kt
-│   │   │   ├── dto/
-│   │   │   │   ├── MoexSearchResponseDto.kt
-│   │   │   │   ├── MoexSecurityResponseDto.kt
-│   │   │   │   ├── MoexHistoryResponseDto.kt
-│   │   │   │   └── MoexCandlesResponseDto.kt
-│   │   │   └── mapper/
-│   │   │       ├── MoexTableMapper.kt
-│   │   │       ├── MoexSearchMapper.kt
-│   │   │       └── MoexMarketDataMapper.kt
-│   │   │
-│   │   └── gigachat/
-│   │       ├── GigaChatApi.kt
-│   │       ├── dto/
-│   │       │   ├── GigaChatRequestDto.kt
-│   │       │   └── GigaChatResponseDto.kt
-│   │       └── mapper/
-│   │           └── GigaChatMapper.kt
-│   │
-│   ├── db/
-│   │   ├── AppDatabase.kt
-│   │   ├── entity/
-│   │   │   ├── SecurityEntity.kt
-│   │   │   ├── PriceSnapshotEntity.kt
-│   │   │   └── AiAnalysisEntity.kt
-│   │   ├── dao/
-│   │   │   ├── SecurityDao.kt
-│   │   │   ├── PriceSnapshotDao.kt
-│   │   │   └── AiAnalysisDao.kt
-│   │   └── mapper/
-│   │       ├── SecurityEntityMapper.kt
-│   │       ├── PriceSnapshotEntityMapper.kt
-│   │       └── AiAnalysisEntityMapper.kt
-│   │
-│   ├── datastore/
-│   │   ├── UserPreferencesDataStore.kt
-│   │   └── PreferencesKeys.kt
-│   │
-│   ├── datasource/
-│   │   ├── remote/
-│   │   │   ├── MoexRemoteDataSource.kt
-│   │   │   └── GigaChatRemoteDataSource.kt
-│   │   └── local/
-│   │       ├── SecurityLocalDataSource.kt
-│   │       ├── PriceLocalDataSource.kt
-│   │       ├── AiAnalysisLocalDataSource.kt
-│   │       └── PreferencesLocalDataSource.kt
-│   │
-│   └── repository/
-│       ├── SecuritiesRepositoryImpl.kt
-│       ├── PricesRepositoryImpl.kt
-│       ├── AiAnalysisRepositoryImpl.kt
-│       └── UserPreferencesRepositoryImpl.kt
-│
-├── domain/
-│   ├── model/
-│   │   ├── Security.kt
-│   │   ├── SecurityType.kt
-│   │   ├── MarketType.kt
-│   │   ├── PriceSnapshot.kt
-│   │   ├── SecurityDetails.kt
-│   │   ├── AiAnalysis.kt
-│   │   ├── FilterType.kt
-│   │   └── AppError.kt
-│   │
-│   ├── repository/
-│   │   ├── SecuritiesRepository.kt
-│   │   ├── PricesRepository.kt
-│   │   ├── AiAnalysisRepository.kt
-│   │   └── UserPreferencesRepository.kt
-│   │
-│   └── usecase/
-│       ├── AddSecurityByIsinUseCase.kt
-│       ├── RemoveSecurityUseCase.kt
-│       ├── ObserveSavedSecuritiesUseCase.kt
-│       ├── RefreshSecurityUseCase.kt
-│       ├── RefreshAllSecuritiesUseCase.kt
-│       ├── GetSecurityDetailsUseCase.kt
-│       ├── RequestAiAnalysisUseCase.kt
-│       ├── ObserveFilterUseCase.kt
-│       └── SetFilterUseCase.kt
-│
-├── ui/
-│   ├── navigation/
-│   │   ├── AppNavGraph.kt
-│   │   ├── Destinations.kt
-│   │   └── NavArguments.kt
-│   │
-│   ├── screen/
-│   │   ├── list/
-│   │   │   ├── SecuritiesListScreen.kt
-│   │   │   ├── SecuritiesListViewModel.kt
-│   │   │   ├── SecuritiesListUiState.kt
-│   │   │   └── SecuritiesListEvent.kt
-│   │   │
-│   │   ├── add/
-│   │   │   ├── AddSecurityScreen.kt
-│   │   │   ├── AddSecurityViewModel.kt
-│   │   │   ├── AddSecurityUiState.kt
-│   │   │   └── AddSecurityEvent.kt
-│   │   │
-│   │   ├── details/
-│   │   │   ├── SecurityDetailsScreen.kt
-│   │   │   ├── SecurityDetailsViewModel.kt
-│   │   │   ├── SecurityDetailsUiState.kt
-│   │   │   └── SecurityDetailsEvent.kt
-│   │   │
-│   │   └── analysis/
-│   │       ├── AiAnalysisScreen.kt
-│   │       ├── AiAnalysisViewModel.kt
-│   │       ├── AiAnalysisUiState.kt
-│   │       └── AiAnalysisEvent.kt
-│   │
-│   ├── component/
-│   │   ├── SecurityCard.kt
-│   │   ├── FilterChips.kt
-│   │   ├── ErrorState.kt
-│   │   ├── EmptyState.kt
-│   │   ├── LoadingState.kt
-│   │   └── RefreshButton.kt
-│   │
-│   └── theme/
-│       ├── Color.kt
-│       ├── Theme.kt
-│       └── Type.kt
-│
-└── util/
-    ├── result/
-    │   ├── AppResult.kt
-    │   └── ErrorMapper.kt
-    ├── formatter/
-    │   ├── PriceFormatter.kt
-    │   ├── PercentFormatter.kt
-    │   └── DateTimeFormatter.kt
-    ├── validation/
-    │   └── IsinValidator.kt
-    └── dispatcher/
-        └── AppDispatchers.kt
-```
+Пакет: `ui/screen/add/`
+
+Основные файлы:
+- `AddScreenViewModel.kt`
+- `AddSecurityScreen.kt`
+- `AddSecurityScreenContent.kt`
+- `AddScreenUiAction.kt`
+- `AddScreenUiEffect.kt`
+- `AddScreenUiSate.kt`
+
+Текущий сценарий:
+- пользователь вводит `ISIN`;
+- `ViewModel` нормализует значение в `trim().uppercase()`;
+- запускает `AddSecurityByIsinUseCase`;
+- на успех показывает snackbar и возвращается назад;
+- на ошибку показывает snackbar и сохраняет сообщение в state.
+
+### 7.3 Security details feature
+
+Пакет: `ui/screen/details/`
+
+Основные файлы:
+- `SecurityDetailsScreen.kt`
+- `SecurityDetailsViewModel.kt`
+- `SecurityDetailsUiState.kt`
+- `SecurityDetailsUiAction.kt`
+- `SecurityDetailsUiEffect.kt`
+- `PriceChartUiModel.kt`
+
+Что уже есть на экране деталей:
+- загрузка бумаги по `ISIN` из navigation argument;
+- ручной refresh одной бумаги;
+- загрузка дневных свечей MOEX;
+- переключение периода графика (`7Д`, `1М`, `3М`, `1Г`);
+- zoom/pan viewport графика;
+- встроенный AI-анализ через `GigaChat`;
+- отображение bond-specific полей.
 
 ---
 
-## 6. Что где должно лежать
+## 8. Основные потоки данных
 
-## 6.1 `ui/`
-
-### Здесь лежит
-- всё, что связано с отрисовкой;
-- navigation;
-- `Composable`;
-- `ViewModel`;
-- `UiState`.
-
-### Здесь не должно лежать
-- `Retrofit` вызовов;
-- `Room DAO`;
-- логики парсинга ответов `MOEX`;
-- логики выбора бумаги по `ISIN`;
-- логики сохранения в БД.
-
----
-
-## 6.2 `domain/model/`
-
-### Здесь лежат
-чистые модели, с которыми удобно работать в приложении:
-- `Security`
-- `PriceSnapshot`
-- `SecurityDetails`
-- `AiAnalysis`
-
-Это не DTO и не Entity.
-
-### Зачем
-Чтобы UI и use cases работали с удобными моделями, а не с форматом API или БД.
-
----
-
-## 6.3 `domain/repository/`
-
-### Здесь лежат
-интерфейсы репозиториев, например:
-- `SecuritiesRepository`
-- `PricesRepository`
-- `AiAnalysisRepository`
-- `UserPreferencesRepository`
-
-### Зачем
-Domain зависит от абстракции, а не от конкретной реализации.
-
----
-
-## 6.4 `domain/usecase/`
-
-### Здесь лежит
-логика сценариев приложения.
-
-### Примеры
-#### `AddSecurityByIsinUseCase`
-Должен:
-- провалидировать `ISIN`;
-- проверить лимит 50;
-- проверить дубликат;
-- выполнить поиск в `MOEX`;
-- определить `SECID`, `BOARDID`, `market`;
-- сохранить бумагу в локальную БД.
-
-#### `RefreshAllSecuritiesUseCase`
-Должен:
-- получить сохранённые бумаги;
-- для каждой вызвать обновление;
-- обработать ошибки;
-- обновить timestamp синхронизации.
-
-#### `RequestAiAnalysisUseCase`
-Должен:
-- взять актуальные данные бумаги;
-- сформировать prompt;
-- запросить `GigaChat`;
-- сохранить результат в БД.
-
----
-
-## 6.5 `data/api/moex/`
-
-### Здесь лежит
-всё, что связано с `MOEX ISS API`:
-- `Retrofit` interface;
-- DTO;
-- парсеры табличных ответов;
-- мапперы API -> domain/data models.
-
-### Почему отдельная подпапка
-У `MOEX` особенный формат `columns + data`, поэтому весь этот код лучше держать изолированно.
-
----
-
-## 6.6 `data/api/gigachat/`
-
-### Здесь лежит
-- клиент `GigaChat`;
-- DTO запроса и ответа;
-- маппинг результата анализа.
-
-Это лучше держать отдельно от `MOEX`, потому что интеграции разные по смыслу и жизненному циклу.
-
----
-
-## 6.7 `data/db/`
-
-### Здесь лежит
-- `Room Database`;
-- `Entity`;
-- `DAO`;
-- мапперы Entity -> Domain.
-
-### Важное правило
-Entity-модели не должны напрямую использоваться в UI.
-
----
-
-## 6.8 `data/datasource/`
-
-### Здесь лежит
-прослойка над конкретными источниками данных.
-
-Примеры:
-- `MoexRemoteDataSource` — инкапсулирует сетевые вызовы в `MOEX`;
-- `SecurityLocalDataSource` — инкапсулирует работу с `SecurityDao`;
-- `PreferencesLocalDataSource` — работает с фильтром и настройками.
-
-### Зачем это нужно
-Это помогает не перегружать `Repository` техническими деталями.
-
----
-
-## 6.9 `data/repository/`
-
-### Здесь лежат
-реализации domain-репозиториев.
-
-Например:
-- `SecuritiesRepositoryImpl`
-- `PricesRepositoryImpl`
-- `AiAnalysisRepositoryImpl`
-
-### Их задача
-Связать:
-- remote data sources;
-- local data sources;
-- preferences;
-- мапперы.
-
----
-
-## 6.10 `di/`
-
-### Здесь лежит
-вся сборка зависимостей проекта.
-
-Если используете `Hilt`, здесь будут модули:
-- `NetworkModule`
-- `DatabaseModule`
-- `RepositoryModule`
-- `UseCaseModule`
-
----
-
-## 6.11 `util/`
-
-### Здесь лежит
-то, что не относится строго к одному экрану или слою.
-
-Например:
-- `IsinValidator`;
-- `PriceFormatter`;
-- `AppResult`;
-- `ErrorMapper`;
-- `AppDispatchers`.
-
----
-
-## 7. Минимальный набор папок для старта MVP
-
-Если не хочется сразу создавать весь объём структуры, можно начать с упрощённой версии.
-
-```text
-com/moexmonitor/app/
-├── MainActivity.kt
-├── di/
-├── data/
-│   ├── api/
-│   ├── db/
-│   ├── repository/
-│   └── datastore/
-├── domain/
-│   ├── model/
-│   ├── repository/
-│   └── usecase/
-├── ui/
-│   ├── navigation/
-│   ├── screen/
-│   └── component/
-└── util/
-```
-
-То есть на старте можно не дробить всё слишком мелко, но логические границы слоёв лучше сохранить сразу.
-
----
-
-## 8. Как связаны папки между собой
-
-Допустимые зависимости должны быть такими:
-
-```text
-ui -> domain
-ui -> util
-
-domain -> (не должен зависеть от ui)
-
-data -> domain
-
-di -> data + domain
-```
-
-### Что нежелательно
-- `ui` напрямую зависит от `data/api`;
-- `ui` напрямую зависит от `data/db`;
-- `domain` зависит от `ui`;
-- `domain` зависит от Android framework;
-- `Composable` вызывает `Retrofit`.
-
----
-
-## 9. Пример потока выполнения
-
-## 9.1 Добавление бумаги по `ISIN`
+### 8.1 Добавление бумаги
 
 ```text
 AddSecurityScreen
-    -> AddSecurityViewModel
+    -> AddScreenViewModel
         -> AddSecurityByIsinUseCase
-            -> SecuritiesRepository
-                -> MoexRemoteDataSource
-                -> SecurityLocalDataSource
+            -> SecurityRepository.addSecurityByIsin(isin)
+                -> MoexRemoteDataSource.resolve + current info
+                -> SecuritiesLocalDataSource.insert
+                -> PriceSnapshotLocalDataSource.insert
 ```
 
-### Что происходит
-1. пользователь вводит `ISIN`;
-2. `ViewModel` вызывает `UseCase`;
-3. `UseCase` валидирует `ISIN`, проверяет лимит и дубликаты;
-4. `Repository` ищет бумагу через `MOEX`;
-5. `Repository` сохраняет найденную бумагу в БД;
-6. UI получает обновлённое состояние.
-
----
-
-## 9.2 Автообновление списка
+### 8.2 Реактивное получение watchlist
 
 ```text
-SecuritiesListScreen
-    -> SecuritiesListViewModel
-        -> RefreshAllSecuritiesUseCase
-            -> SecuritiesRepository / PricesRepository
-                -> MoexRemoteDataSource
-                -> PriceLocalDataSource
+Room Flow (SavedSecurityDao + PriceSnapshotDao)
+    -> SecurityRepositoryImpl.observeSavedSecurities()
+        -> ObserveSavedSecuritiesUseCase
+            -> WatchlistViewModel
+                -> WatchlistUiState.items
+                    -> WatchlistScreenContent
 ```
 
-### Что происходит
-1. экран активен;
-2. `ViewModel` запускает обновление;
-3. `UseCase` получает список сохранённых бумаг;
-4. для каждой бумаги запрашивает новые данные;
-5. обновлённые snapshot'ы сохраняются в БД;
-6. UI читает обновлённые данные из локального хранилища.
+Важно: текущая реализация watchlist построена именно на `Flow`, а не на разовых повторных загрузках после каждой операции.
 
----
+### 8.3 Smart refresh watchlist
 
-## 9.3 AI-анализ
+```text
+WatchlistScreen
+    -> WatchlistViewModel
+        -> SmartRefreshSecuritiesUseCases
+            -> SecurityRepository.getSavedSecurities()
+            -> parallel SecurityRepository.refreshSecurity(isin)
+                -> snapshot updates in Room
+```
+
+Список на экране не возвращается из smart refresh напрямую. Он автоматически обновляется из `observeSavedSecurities()` после изменений в БД.
+
+### 8.4 Детали + график + AI
 
 ```text
 SecurityDetailsScreen
     -> SecurityDetailsViewModel
+        -> GetSavedSecurityByIsinUseCase
+        -> RefreshSecurityUseCase
+        -> GetSecurityPriceChartUseCase
         -> RequestAiAnalysisUseCase
-            -> AiAnalysisRepository
-                -> GigaChatRemoteDataSource
-                -> AiAnalysisLocalDataSource
 ```
-
-### Что происходит
-1. пользователь нажимает кнопку анализа;
-2. `UseCase` собирает текущие рыночные данные;
-3. строит prompt;
-4. отправляет его в `GigaChat`;
-5. сохраняет результат анализа в БД;
-6. UI показывает новый анализ.
 
 ---
 
-## 10. Где должны лежать тесты
+## 9. Hilt / DI layer
 
-Структура тестов рекомендуется такая.
+Пакет: `app/src/main/java/com/moexmonitor/app/di/`
+
+Актуальные модули:
+- `DatabaseModule.kt`
+- `MoexApiModule.kt`
+- `SecurityRepositoryModule.kt`
+- `GigaChatModule.kt`
+- `GigaChatNetworkModule.kt`
+
+Через Hilt сейчас собираются:
+- `Room` database и DAO;
+- Retrofit для MOEX;
+- Retrofit/OkHttp для GigaChat;
+- биндинги интерфейсов репозиториев;
+- `@HiltViewModel` для экранов.
+
+Подробности вынесены в `docs/android-hilt-architecture.md`.
+
+---
+
+## 10. Что важно учитывать при работе с кодовой базой
+
+### Уже реализовано
+- `Compose`-навигация на 3 экрана;
+- реактивный watchlist через `Flow`;
+- smart refresh через `supervisorScope + async + awaitAll`;
+- `Room` с отдельной таблицей snapshot-ов;
+- график цен через MOEX candles API;
+- AI-анализ в detail screen;
+- Hilt DI во всём основном приложении.
+
+### Пока отсутствует или не выделено отдельно
+- `DataStore` / persistence пользовательских фильтров;
+- отдельный экран AI-анализа;
+- отдельный `Route`-слой для всех экранов;
+- `WorkManager` / фоновое обновление вне `ViewModel`;
+- полноценный offline-first sync engine;
+- выделенный presentation-mapper слой для всех экранов.
+
+---
+
+## 11. Итог
+
+Текущая архитектура `MOEX Monitor` — это уже не прототип с ручными вызовами, а рабочая многослойная структура с чёткими границами:
 
 ```text
-app/src/test/java/com/moexmonitor/app/
-├── data/
-│   ├── api/
-│   ├── mapper/
-│   └── repository/
-├── domain/
-│   ├── usecase/
-│   └── validation/
-└── util/
+Compose UI + MVVM + UseCase + Repository + Room/Retrofit + Hilt
 ```
 
-### Примеры тестов
-- `data/api/` — тесты клиентов `MOEX` и `GigaChat`;
-- `data/mapper/` — тесты мапперов `columns + data -> model`;
-- `domain/usecase/` — тесты `AddSecurityByIsinUseCase`, `RefreshAllSecuritiesUseCase`;
-- `domain/validation/` — тесты `ISIN`-валидатора.
-
-Инструментальные UI-тесты:
+Ключевая практическая формула проекта сейчас такая:
 
 ```text
-app/src/androidTest/java/com/moexmonitor/app/
-└── ui/
-    ├── list/
-    ├── add/
-    ├── details/
-    └── analysis/
+UI показывает state.
+ViewModel управляет экранным сценарием.
+UseCase выражает операцию уровня приложения.
+Repository скрывает работу с сетью и базой.
+Room остаётся источником истины для watchlist.
 ```
-
----
-
-## 11. Практические правила, чтобы не переусложнить проект
-
-### Хорошо
-- держать `ViewModel` тонкой;
-- выносить сценарии в `UseCase`;
-- хранить маппинг отдельно;
-- разделять `DTO`, `Entity`, `Domain Model`;
-- использовать `Repository` как единую точку доступа к данным.
-
-### Плохо
-- вызывать `Retrofit` из `ViewModel`;
-- использовать `Room Entity` прямо в UI;
-- класть всю бизнес-логику в `Composable`;
-- создавать слишком много абстракций без необходимости;
-- делать use case для совсем тривиального геттера без пользы.
-
----
-
-## 12. Практическая рекомендация именно для этого проекта
-
-Для `MOEX Monitor` лучше использовать не перегруженную enterprise-архитектуру, а умеренно чистую структуру:
-- `MVVM` для UI;
-- `Repository` для доступа к данным;
-- `UseCase` для значимых сценариев;
-- `Room` как локальный источник истины для watchlist и snapshot'ов;
-- `DataStore` для фильтра и мелких настроек;
-- отдельные мапперы для `MOEX`, потому что API табличный;
-- отдельный модуль/пакет для `GigaChat`, чтобы не смешивать две интеграции.
-
----
-
-## 13. Что можно упростить на старте
-
-На MVP можно не создавать всё из списка сразу.
-
-Можно начать с:
-- одного `SecuritiesRepository`;
-- одного `MoexRemoteDataSource`;
-- одного `SecurityDao` и одного `PriceSnapshotDao`;
-- экранов `list`, `add`, `details`;
-- 3–5 ключевых use cases вместо полного набора.
-
-А потом по мере роста вынести:
-- отдельный `AiAnalysisRepository`;
-- отдельный `UserPreferencesRepository`;
-- дополнительные мапперы;
-- более тонкое разделение по пакетам.
-
----
-
-## 14. Итог
-
-Рекомендуемая архитектура для `MOEX Monitor`:
-
-```text
-MVVM + Repository + UseCase
-```
-
-потому что она:
-- хорошо подходит для `Android + Compose`;
-- отделяет UI от источников данных;
-- упрощает тестирование;
-- помогает работать с `MOEX ISS API`, `Room` и `GigaChat` без хаоса;
-- позволяет начать с MVP и не ломать архитектуру при дальнейшем росте проекта.
-
-Главная идея:
-
-```text
-UI показывает состояние.
-ViewModel управляет экраном.
-UseCase реализует сценарий.
-Repository решает, откуда брать данные.
-Data layer работает с API, БД и настройками.
-```
-
-

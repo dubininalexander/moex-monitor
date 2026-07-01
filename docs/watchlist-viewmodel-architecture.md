@@ -1,644 +1,381 @@
 # Архитектура `WatchlistViewModel`
 
-## Цель документа
-Этот документ фиксирует рекомендуемую архитектуру `WatchlistViewModel` для проекта `MOEX Monitor`.
-
-Документ нужен как практическая спецификация перед реализацией первого реального `ViewModel` в UI-слое. Он описывает:
-- роль `WatchlistViewModel`;
-- её место в общей архитектуре;
-- зависимости;
-- структуру публичного API;
-- правила работы с `UiState`, `UiAction`, `UiEffect`;
-- сценарии загрузки, refresh и навигации;
-- границы ответственности.
-
-Код в документе не является реализацией, а служит ориентиром для ручной разработки.
+Документ фиксирует **текущее устройство** `WatchlistViewModel` в проекте `MOEX Monitor`. Ранее документ описывал план первой реализации; сейчас `WatchlistViewModel` уже является рабочим центром управления главным экраном приложения.
 
 ---
 
-## 1. Зачем нужна отдельная `WatchlistViewModel`
+## 1. Где находится `WatchlistViewModel`
 
-После появления:
-- `SecurityRepository`;
-- use case-слоя;
-- `WatchlistUiState`;
-- `WatchlistUiAction`;
-- `WatchlistUiEffect`;
-- `AppNavHost` и `WatchlistScreen`;
+Файл:
 
-следующий логичный шаг — выделить отдельную `WatchlistViewModel`, которая станет центром управления главным экраном watchlist.
+```text
+app/src/main/java/com/moexmonitor/app/ui/screen/watchlist/WatchlistViewModel.kt
+```
 
-Без отдельной `ViewModel` логика быстро начинает расползаться:
-- часть находится в `Composable`;
-- часть — в navigation callbacks;
-- часть — в `Activity`;
-- часть — в произвольных локальных `mutableStateOf`.
+Класс помечен:
 
-`WatchlistViewModel` нужна, чтобы:
-- держать экранное состояние в одном месте;
-- централизованно обрабатывать действия пользователя;
-- вызывать use cases;
-- управлять loading/refresh/error;
-- выдавать разовые эффекты навигации и сообщений;
-- подготовить экран к росту: автообновлению, фильтрам, удалению, деталям.
+```text
+@HiltViewModel
+class WatchlistViewModel @Inject constructor(...)
+```
+
+Это означает, что lifecycle `ViewModel` управляется Hilt/Android, а зависимости приходят через constructor injection.
 
 ---
 
 ## 2. Место `WatchlistViewModel` в архитектуре
 
-Рекомендуемая цепочка зависимостей для watchlist screen:
+Текущая цепочка для главного экрана:
 
 ```text
 WatchlistScreen
     -> WatchlistViewModel
-        -> GetSavedSecuritiesUseCase
-        -> RefreshAllSecuritiesUseCase
-        -> RemoveSecurityUseCase
-```
-
-В будущем возможно расширение:
-
-```text
-WatchlistScreen
-    -> WatchlistViewModel
-        -> GetSavedSecuritiesUseCase
-        -> RefreshAllSecuritiesUseCase
-        -> RemoveSecurityUseCase
         -> ObserveSavedSecuritiesUseCase
-        -> ObserveFilterUseCase
+        -> RemoveSecurityUseCase
+        -> SmartRefreshSecuritiesUseCases
 ```
 
-### Главное правило
-`WatchlistViewModel` не должна знать:
-- про `Room DAO`;
-- про `AppDatabase`;
-- про `Retrofit`;
-- про `MOEX` raw parser-ы;
-- про repository implementation details.
+Внутри use case-слоя данные дальше идут в `SecurityRepository` и `Room`/`MOEX`.
 
-Она должна зависеть только от `UseCase` и работать с domain/UI-моделями.
+Главное правило по-прежнему соблюдается:
+- `WatchlistViewModel` не работает напрямую с `DAO`;
+- не вызывает `Retrofit`;
+- не зависит от `NavController`;
+- не знает реализации repository.
 
 ---
 
-## 3. Главная ответственность `WatchlistViewModel`
+## 3. Реальные зависимости `WatchlistViewModel`
 
-`WatchlistViewModel` отвечает за экран watchlist как за законченный пользовательский сценарий.
+На текущий момент `WatchlistViewModel` получает три зависимости:
 
-### Что должна делать
-- загружать список сохранённых бумаг;
-- отдавать список в `WatchlistUiState`;
-- обрабатывать pull-to-refresh / refresh по кнопке;
-- обрабатывать нажатие на бумагу;
-- обрабатывать переход к экрану добавления;
-- формировать одноразовые эффекты навигации и snackbar-сообщений;
-- различать initial loading и refresh loading;
-- уметь перезагрузить список после возврата с add screen;
-- в будущем — запускать periodic refresh.
+### `ObserveSavedSecuritiesUseCase`
+Используется для:
+- подписки на реактивный список бумаг;
+- initial loading;
+- автоматического обновления UI после add/remove/refresh, так как источник истины — `Room Flow`.
 
-### Чего делать не должна
-- напрямую навигировать через `NavController`;
-- напрямую ходить в базу данных;
-- напрямую вызывать API;
-- форматировать UI-разметку;
-- содержать код Compose UI;
-- содержать логику отрисовки карточек списка.
+### `RemoveSecurityUseCase`
+Используется для:
+- удаления бумаги из watchlist;
+- показа snackbar с результатом удаления.
 
----
+### `SmartRefreshSecuritiesUseCases`
+Используется для:
+- запуска smart refresh сессии;
+- получения статусов `Started / InProgress / Finished / Failed`.
 
-## 4. Зависимости `WatchlistViewModel`
+### Что важно
+В текущем коде `WatchlistViewModel` **не использует**:
+- `GetSavedSecuritiesUseCase`;
+- `RefreshAllSecuritiesUseCase`.
 
-На текущем этапе рекомендуется зависеть от трёх use cases:
-
-### 4.1 `GetSavedSecuritiesUseCase`
-Нужен для:
-- initial load;
-- повторной загрузки списка после refresh;
-- повторной загрузки после удаления;
-- повторной загрузки после возврата с add screen.
-
-### 4.2 `RefreshAllSecuritiesUseCase`
-Нужен для:
-- ручного обновления всех бумаг;
-- будущего автообновления.
-
-### 4.3 `RemoveSecurityUseCase`
-Нужен для:
-- удаления бумаги из списка.
-
-### Опционально позже
-Позже можно добавить:
-- `ObserveSavedSecuritiesUseCase` — если watchlist станет реактивным через `Flow`;
-- `ObserveFilterUseCase`;
-- `SetFilterUseCase`;
-- `RefreshSecurityUseCase` — если появится item-level refresh в списке.
+Это логично, потому что экран уже переведён на реактивную модель через `ObserveSavedSecuritiesUseCase`, а refresh работает через отдельный smart refresh use case.
 
 ---
 
-## 5. Какой должен быть публичный API `WatchlistViewModel`
+## 4. Публичный API `WatchlistViewModel`
 
-На первом этапе публичный API должен быть минимальным и понятным.
-
-### 5.1 State
-`ViewModel` должна публиковать текущее состояние экрана наружу.
-
-Рекомендуемый смысл:
+### `uiState`
 
 ```text
 val uiState: StateFlow<WatchlistUiState>
 ```
 
-### 5.2 Effect
-`ViewModel` должна отдельно публиковать одноразовые события.
+Это основной источник экранного состояния.
 
-Рекомендуемый смысл:
-
-```text
-val uiEffect: Flow<WatchlistUiEffect>
-```
-
-или:
+### `uiEffect`
 
 ```text
-val uiEffect: SharedFlow<WatchlistUiEffect>
+val uiEffect = _uiEffect.asSharedFlow()
 ```
 
-### 5.3 Обработка действий
-Рекомендуется единая входная точка для действий пользователя.
+Используется для:
+- навигации;
+- snackbar-сообщений.
 
-Рекомендуемый смысл:
+### `onAction(action)`
 
 ```text
 fun onAction(action: WatchlistUiAction)
 ```
 
-Это позволяет:
-- не разносить логику по множеству публичных методов;
-- легко тестировать `ViewModel`;
-- централизованно маршрутизировать действия.
+Это единственная публичная входная точка для действий пользователя.
+
+Такой API делает `ViewModel` компактной и тестируемой.
 
 ---
 
-## 6. Почему `onAction(...)` лучше множества публичных методов
+## 5. Текущая модель `WatchlistUiState`
 
-Технически можно сделать так:
-- `onAddClicked()`;
-- `onRefreshClicked()`;
-- `onSecurityClicked(isin)`.
+`WatchlistViewModel` управляет одним главным state-классом: `WatchlistUiState`.
 
-Но для watchlist screen единый `onAction(...)` обычно удобнее.
+Текущие поля состояния:
+- `items: List<SavedSecurity>`
+- `isInitialLoading: Boolean`
+- `errorMessage: String?`
+- `lastRefreshAt: Long?`
+- `smartRefreshSessionState: SmartRefreshSessionState`
+- `toolbarUiState: WatchlistToolbarUiState`
 
-### Польза
-- один вход в `ViewModel`;
-- все действия описаны типизированно в `WatchlistUiAction`;
-- проще писать unit tests;
-- проще расширять экран новыми сценариями;
-- `Composable` становится декларативнее.
+### Вложенный `toolbarUiState`
+Содержит:
+- `selectedFilter`
+- `searchQuery`
+- `sort`
+- `viewType`
+- `group`
 
-### Концептуально
+### Вложенный `smartRefreshSessionState`
+Содержит:
+- `smartRefreshSessionStatus: SmartRefreshSessionStatus?`
+- `smartRefreshStatusMessage: String?`
 
-```text
-WatchlistScreen
-    -> onAction(AddClicked)
-    -> onAction(RefreshClicked)
-    -> onAction(SecurityClicked(isin))
-```
-
----
-
-## 7. Как `WatchlistViewModel` должна работать с `UiState`
-
-### Базовая идея
-`WatchlistUiState` — это единый снимок того, что экран должен показывать сейчас.
-
-Текущее состояние watchlist уже хорошо ложится на следующие поля:
-- `items`;
-- `isInitialLoading`;
-- `isRefreshing`;
-- `errorMessage`;
-- `lastRefreshAt`.
-
-### Что это значит практически
-`ViewModel` не должна держать:
-- отдельный `var items`;
-- отдельный `var isLoading`;
-- отдельный `var refreshError`;
-- и параллельно ещё один источник истины.
-
-Источником истины для экрана должен быть именно `WatchlistUiState`.
+Это означает, что `WatchlistViewModel` сегодня владеет не только данными списка, но и всем screen-level состоянием explorer-фичи и процесса smart refresh.
 
 ---
 
-## 8. Начальное состояние `WatchlistUiState`
+## 6. Как `WatchlistViewModel` получает список бумаг
 
-На первом экране разумно стартовать так:
-- `items = emptyList()`;
-- `isInitialLoading = true`;
-- `isRefreshing = false`;
-- `errorMessage = null`;
-- `lastRefreshAt = null`.
+В `init` `ViewModel` сразу запускает подписку на `ObserveSavedSecuritiesUseCase()`.
 
-### Почему initial loading лучше отделять от refresh
-Потому что это два разных UX-сценария:
+Текущий алгоритм:
+1. при старте ставит `isInitialLoading = true` через `onStart`;
+2. подписывается на `Flow<List<SavedSecurity>>`;
+3. при каждом новом значении обновляет `items`, сбрасывает `errorMessage` и выключает `isInitialLoading`;
+4. при ошибке пишет сообщение в `errorMessage`.
 
-#### Initial loading
-Экран открывается впервые и ещё не знает, что показать.
+Практический вывод:
+- список watchlist больше не требует ручной перезагрузки после каждой операции;
+- изменения в БД автоматически приезжают в UI.
 
-#### Refresh
-Экран уже показывает список, но пользователь хочет обновить данные.
-
-UI обычно отображает их по-разному:
-- initial loading — full screen progress;
-- refresh — pull-to-refresh spinner / индикатор в top bar / кнопка loading.
+Это одно из главных отличий текущей архитектуры от старых планов.
 
 ---
 
-## 9. Как `WatchlistViewModel` должна работать с `UiEffect`
+## 7. Какие действия `WatchlistViewModel` обрабатывает сейчас
 
-`WatchlistUiEffect` нужен для одноразовых событий.
+Актуальный `WatchlistUiAction` включает:
+- `AddClicked`
+- `SmartRefreshClicked`
+- `SecurityClicked(isin)`
+- `RemoveClicked(isin)`
+- `FilterSelected(filter)`
+- `FilterRemoved(filter)`
+- `SearchChanged(query)`
+- `SortChanged(sort)`
+- `SortRemoved`
+- `ViewTypeChanged(type)`
+- `ViewTypeRemoved`
+- `GroupChanged`
+- `GroupRemoved`
 
-Текущий набор эффектов для watchlist уже выглядит правильно:
-- `NavigateToAddSecurity`;
-- `NavigateToSecurityDetails(isin)`;
-- `ShowSnackbar(message)`.
+Это отражает тот факт, что `WatchlistViewModel` сейчас управляет не только loading/navigation, но и всей explorer-конфигурацией экрана.
 
-### Что важно
-`ViewModel` не должна сама выполнять навигацию.
+---
 
-Она должна только эмитить эффект:
+## 8. Навигационные и одноразовые эффекты
+
+`WatchlistUiEffect` сейчас содержит:
+- `NavigateToAddSecurity`
+- `NavigateToSecurityDetails(isin)`
+- `ShowSnackbar(message)`
+
+### Как `ViewModel` их использует
+
+#### `AddClicked`
+Эмитит:
 
 ```text
 NavigateToAddSecurity
 ```
 
-А уже `Route`/экран или host-уровень выполняет:
-- `navController.navigate(...)`;
-- `snackbarHostState.showSnackbar(...)`.
-
-### Почему это важно
-Так `ViewModel` не зависит от Android navigation API и остаётся проще для тестирования.
-
----
-
-## 10. Базовые пользовательские сценарии `WatchlistViewModel`
-
-## 10.1 Initial load
-
-### Что происходит
-1. `ViewModel` создаётся;
-2. запускает загрузку списка;
-3. вызывает `GetSavedSecuritiesUseCase()`;
-4. получает результат;
-5. обновляет `uiState`.
-
-### Успех
-- `items` заполняются;
-- `isInitialLoading = false`;
-- `errorMessage = null`.
-
-### Ошибка
-- `isInitialLoading = false`;
-- `errorMessage` заполняется;
-- `items` остаются пустыми.
-
-### Практический вывод
-Initial load можно запускать:
-- в `init { ... }`;
-- либо через отдельный internal метод `loadSecurities()`.
-
----
-
-## 10.2 Refresh list
-
-### Источник действия
-`WatchlistUiAction.RefreshClicked`
-
-### Что делает `ViewModel`
-1. проверяет, не идёт ли уже refresh;
-2. переводит `isRefreshing = true`;
-3. вызывает `RefreshAllSecuritiesUseCase()`;
-4. затем повторно загружает список через `GetSavedSecuritiesUseCase()`;
-5. обновляет `lastRefreshAt` при успехе;
-6. при ошибке может выдать `ShowSnackbar(...)`.
-
-### Почему после refresh стоит снова читать список
-Потому что current repository контракт пока не реактивный через `Flow`.
-
-То есть даже если repository обновил БД, `ViewModel` всё равно должна явно перечитать актуальные данные.
-
----
-
-## 10.3 Нажатие на кнопку добавления
-
-### Источник действия
-`WatchlistUiAction.AddClicked`
-
-### Что делает `ViewModel`
-Не меняет `uiState`, а эмитит:
-
-```text
-WatchlistUiEffect.NavigateToAddSecurity
-```
-
-### Почему это effect, а не state
-Потому что переход на другой экран — это одноразовое действие, а не устойчивое состояние watchlist.
-
----
-
-## 10.4 Нажатие на бумагу в списке
-
-### Источник действия
-`WatchlistUiAction.SecurityClicked(isin)`
-
-### Что делает `ViewModel`
+#### `SecurityClicked(isin)`
 Эмитит:
 
 ```text
-WatchlistUiEffect.NavigateToSecurityDetails(isin)
+NavigateToSecurityDetails(isin)
 ```
 
-### Почему `isin`
-Потому что именно `isin` у тебя уже выбран как естественный идентификатор для навигации между экранами.
-
----
-
-## 10.5 Удаление бумаги
-
-Если на watchlist screen появится удаление, то рекомендуемый сценарий такой:
-
-1. пользователь нажал delete;
-2. `ViewModel` вызывает `RemoveSecurityUseCase(isin)`;
-3. затем повторно загружает список;
-4. при ошибке может показать `ShowSnackbar(...)`.
-
-### Важно
-Если удаление требует подтверждения, то подтверждение лучше моделировать отдельно:
-- либо локальным UI-state для диалога;
-- либо отдельным `UiEffect`/`UiAction` сценарием.
-
----
-
-## 11. Как обрабатывать ошибки
-
-На watchlist screen полезно различать хотя бы два типа ошибок:
-
-### 11.1 Ошибка initial load
-Это ошибка, из-за которой экран не может показать основное содержимое.
-
-В этом случае логично:
-- положить сообщение в `errorMessage`;
-- показать empty/error screen;
-- дать пользователю retry.
-
-### 11.2 Ошибка refresh
-Это ошибка, при которой на экране уже есть список, но обновление не удалось.
-
-В этом случае логично:
-- не ломать существующий список;
-- оставить `items` как есть;
-- показать `ShowSnackbar(...)`;
-- выключить `isRefreshing`.
-
-### Практический вывод
-Не все ошибки нужно класть в `errorMessage` как долгоживущее состояние.
-Часть ошибок лучше идти через `UiEffect.ShowSnackbar(...)`.
-
----
-
-## 12. Где должен жить `Snackbar`
-
-Очень важно: `ViewModel` не должна напрямую вызывать `SnackbarHostState.showSnackbar(...)`.
-
-### Правильное разделение
-- `ViewModel` эмитит `WatchlistUiEffect.ShowSnackbar(message)`;
-- UI слой слушает `uiEffect`;
-- уже UI выполняет реальный показ snackbar.
-
-Это сохраняет архитектурную чистоту и тестируемость.
-
----
-
-## 13. Нужно ли `WatchlistViewModel` знать про `NavController`
-
-Нет.
-
-### Почему
-Если в `ViewModel` появится зависимость от `NavController`, то:
-- она станет зависеть от Android UI framework;
-- её будет сложнее тестировать;
-- UI и navigation logic смешаются.
-
-### Правильный вариант
-`ViewModel` должна эмитить только:
-- `NavigateToAddSecurity`;
-- `NavigateToSecurityDetails(isin)`.
-
-А `Route`/screen host уже выполняет фактическую навигацию.
-
----
-
-## 14. Какой тип потока лучше использовать для `UiEffect`
-
-Для `UiState` почти всегда подходит `StateFlow`.
-
-Для `UiEffect` лучше использовать один из вариантов:
-- `SharedFlow`;
-- `Channel` + `receiveAsFlow()`.
-
-### Практическая рекомендация
-Для текущего проекта `SharedFlow` или `Channel` — оба допустимы.
-
-Но архитектурно важнее не конкретный API, а правило:
+#### Ошибки и операции
+Использует:
 
 ```text
-UiEffect не должен храниться внутри persistent screen state.
+ShowSnackbar(message)
 ```
 
-### Почему не `StateFlow` для эффекта
-Потому что `StateFlow` хранит последнее значение, а одноразовый эффект может повторно воспроизвестись при новой подписке.
+### Что важно
+`WatchlistViewModel` не знает про `NavController`. Она только сообщает UI, какой одноразовый эффект нужно выполнить.
 
 ---
 
-## 15. Нужно ли `WatchlistViewModel` сразу делать автообновление каждые 10 секунд
+## 9. Как `WatchlistViewModel` управляет explorer-state
 
-Архитектурно — да, это место именно в `WatchlistViewModel`.
+### Фильтрация
+Метод `handleFilterAction(...)` меняет `toolbarUiState.selectedFilter`.
 
-Но practically на текущем этапе лучше не усложнять первую версию.
+Также поддерживается снятие фильтра через `handleFilterRemoved(...)`.
 
-### Рекомендуемый порядок
-1. сначала initial load;
-2. потом ручной refresh;
-3. потом navigation через `UiEffect`;
-4. и только потом periodic refresh.
+### Поиск
+`handleSearchChanged(query)` обновляет `toolbarUiState.searchQuery`.
 
-### Почему
-Потому что иначе одновременно усложняются:
-- lifecycle;
-- concurrency;
-- refresh state;
-- повторные запросы;
-- обработка ошибок.
+### Сортировка
+Поддерживаются:
+- `handleSortChanged(sort)`
+- `handleSortRemoved()`
 
-Для первого рабочего `ViewModel` это лишняя нагрузка.
+### Вид списка
+Поддерживаются:
+- `handleViewTypeChanged(type)`
+- `handleViewTypeRemoved()`
 
----
+### Группировка
+Поддерживаются:
+- `handleGroupChange()`
+- `handleGroupRemoved()`
 
-## 16. Рекомендуемая внутренняя структура `WatchlistViewModel`
-
-На уровне идеи `ViewModel` удобно разбить на такие блоки:
-
-### Публичное API
-- `uiState`;
-- `uiEffect`;
-- `onAction(action)`.
-
-### Внутренние методы
-- `loadSecurities()`;
-- `refreshSecurities()`;
-- `handleAddClicked()`;
-- `handleSecurityClicked(isin)`;
-- `removeSecurity(isin)` — когда появится удаление;
-- `emitEffect(effect)` — optional helper.
-
-### Почему так удобно
-- публичный API остаётся маленьким;
-- сценарии разнесены по private-методам;
-- проще читать код и тестировать поведение.
+Это screen-level состояние не живёт локально внутри composable и централизовано управляется `ViewModel`.
 
 ---
 
-## 17. Как `WatchlistViewModel` должна обновлять state
+## 10. Удаление бумаги
 
-Нужно избегать хаотичных ручных присваиваний по разным переменным.
+Обработчик:
+- `removeHandle(action: WatchlistUiAction.RemoveClicked)`
 
-Лучше придерживаться подхода:
-- есть один mutable state holder;
-- обновления делаются через копирование текущего `UiState`;
-- каждое изменение явно отражает новый snapshot экрана.
+Алгоритм:
+1. вызывается `RemoveSecurityUseCase(isin)`;
+2. на успех эмитится snackbar `ISIN ... удалён`;
+3. на ошибку эмитится snackbar `Ошибка при удалении`.
 
-### Практический смысл
-Вместо набора несвязанных флагов `ViewModel` каждый раз строит новый корректный state.
-
-Это особенно полезно для Compose.
-
----
-
-## 18. Как `WatchlistViewModel` связана с `WatchlistScreen`
-
-Рекомендуемая схема взаимодействия:
-
-```text
-WatchlistScreen
-    -> user action
-    -> onAction(...)
-    -> WatchlistViewModel
-    -> uiState update / uiEffect emission
-    -> screen reacts
-```
-
-### На текущем этапе
-Сейчас `WatchlistScreen` пока пустая заготовка с кнопкой.
-
-Это нормально.
-
-Следующий шаг — сделать так, чтобы экран:
-- принимал callbacks;
-- позже принимал `uiState`;
-- не ходил напрямую в repository/use case.
+### Почему после удаления не требуется ручной reload
+Потому что список уже подписан на `ObserveSavedSecuritiesUseCase`, и изменения в `Room` автоматически отражаются в `items`.
 
 ---
 
-## 19. Что стоит протестировать у `WatchlistViewModel`
+## 11. Smart refresh внутри `WatchlistViewModel`
 
-Когда `ViewModel` будет написана, рекомендуется проверить как минимум:
+Это самая важная часть текущей `WatchlistViewModel`.
 
-### Initial load
-- успешная загрузка списка;
-- ошибка initial load;
-- переход `isInitialLoading = true -> false`.
+### Внутренние поля
+- `smartRefreshJob: Job?`
+- `smartRefreshStatusHideJob: Job?`
 
-### Refresh
-- при refresh включается `isRefreshing`;
-- после refresh список перечитывается;
-- при ошибке refresh список не теряется;
-- snackbar effect эмитится один раз.
+### Текущий UX-сценарий
+При `SmartRefreshClicked`:
+- если активной сессии нет -> старт smart refresh;
+- если сессия уже идёт -> повторное нажатие отменяет её.
 
-### Navigation
-- `AddClicked` приводит к `NavigateToAddSecurity`;
-- `SecurityClicked(isin)` приводит к `NavigateToSecurityDetails(isin)`.
+Иначе говоря, текущее поведение — **toggle refresh/cancel**, а не separate refresh/cancel action model.
 
-### Удаление
-- после удаления список перечитывается;
-- при ошибке появляется snackbar.
+### Обработка статусов
+`ViewModel` собирает `Flow<SmartRefreshSessionStatus>` и преобразует его в UI-сообщения:
+- `Started` -> `"Запуск..."`
+- `InProgress` -> `"В процессе: completed/total"`
+- `Finished` -> success или partial-failure summary
+- `Failed` -> message + snackbar
+
+### Отмена
+Если активная сессия уже есть, `smartRefreshJob?.cancel(...)` вызывается явно.
+
+После этого `ViewModel`:
+- записывает сообщение `"Обновление остановлено"`;
+- эмитит snackbar `"Умное обновление остановлено"`;
+- запускает auto-hide статуса.
+
+### Auto-hide
+Метод `scheduleSmartRefreshStatusHide()` очищает status message через 3 секунды, если статус уже не `Started` и не `InProgress`.
 
 ---
 
-## 20. Минимально достаточная первая версия `WatchlistViewModel`
+## 12. Как `WatchlistViewModel` обновляет state
 
-Первая версия не должна быть перегруженной.
+`ViewModel` использует один `MutableStateFlow(WatchlistUiState())` и обновляет его через `.update { current -> current.copy(...) }`.
 
-### Достаточно уметь
-- загрузить список в `init`;
-- обработать `AddClicked`;
-- обработать `RefreshClicked`;
-- обработать `SecurityClicked(isin)`;
-- публиковать `uiState`;
-- публиковать `uiEffect`.
+Это значит:
+- нет набора независимых `mutableStateOf`;
+- нет нескольких несвязанных источников истины;
+- состояние экрана всегда задаётся одним snapshot-объектом.
 
-### Чего пока можно не делать
-- фильтрацию;
-- автообновление;
-- сложные presentation mapper-ы;
+Это особенно хорошо сочетается с Compose.
+
+---
+
+## 13. Обработка ошибок
+
+### Ошибка initial load
+Если падает `observeSavedSecurities()`:
+- `isInitialLoading = false`
+- `errorMessage = error.message`
+
+Если список при этом пуст, UI показывает экран ошибки загрузки.
+
+### Ошибка удаления
+Не записывается в долгоживущий `errorMessage`, а идёт через snackbar.
+
+### Ошибка smart refresh
+Если use case вернул `Failed` или произошло неожиданное исключение при collect:
+- сообщение попадает в состояние smart refresh;
+- может быть обновлён `errorMessage`;
+- эмитится snackbar.
+
+Практически `WatchlistViewModel` уже различает:
+- blocking ошибку начальной загрузки;
+- non-blocking ошибки действий пользователя.
+
+---
+
+## 14. Что `WatchlistViewModel` сейчас не делает
+
+Несмотря на расширение responsibilities, `ViewModel` по-прежнему не должна:
+- работать с `NavController`;
+- напрямую обращаться к `SecurityRepository`;
+- напрямую работать с `Room`;
+- строить Compose-разметку;
+- хранить `LazyListState` или другие Compose-специфичные UI-объекты.
+
+Также в текущем коде `WatchlistViewModel` **не делает**:
+- persistence фильтров между запусками;
+- scroll-aware UI logic;
 - paging;
-- item-level state;
-- confirm delete dialog.
+- per-item local visual state.
 
 ---
 
-## 21. Рекомендуемый порядок реализации
+## 15. Что изменилось по сравнению со старым планом
 
-### Шаг 1
-Создать `WatchlistViewModel` с зависимостями:
-- `GetSavedSecuritiesUseCase`;
-- `RefreshAllSecuritiesUseCase`.
+### Планировалось раньше
+- first version через `GetSavedSecuritiesUseCase` и ручной reload;
+- простой `RefreshClicked` с bulk refresh;
+- минимум toolbar state.
 
-### Шаг 2
-Поднять `uiState` и initial loading.
+### Сейчас по факту
+- данные списка приходят реактивно через `ObserveSavedSecuritiesUseCase`;
+- refresh построен вокруг `SmartRefreshSecuritiesUseCases`;
+- `WatchlistViewModel` уже хранит search/filter/sort/group/view state;
+- экран работает как полноценный interactive explorer.
 
-### Шаг 3
-Сделать `onAction(...)` и обработку:
-- `AddClicked`;
-- `RefreshClicked`;
-- `SecurityClicked(isin)`.
-
-### Шаг 4
-Подключить `uiEffect`.
-
-### Шаг 5
-Подключить `WatchlistScreen` к `ViewModel`.
-
-### Шаг 6
-После этого добавить `RemoveSecurityUseCase`, если появится delete action.
+Это и есть актуальная архитектурная реальность проекта.
 
 ---
 
-## 22. Итог
+## 16. Итог
 
-`WatchlistViewModel` — это центральная точка управления экраном watchlist.
+`WatchlistViewModel` в текущем коде — это не просто минимальный загрузчик списка, а полноценный screen-level orchestrator для главного экрана:
+- подписывается на реактивный watchlist;
+- управляет explorer-state;
+- обрабатывает удаление;
+- управляет smart refresh сессией;
+- эмитит навигационные и snackbar-эффекты.
 
-Она должна:
-- получать `WatchlistUiAction`;
-- обновлять `WatchlistUiState`;
-- эмитить `WatchlistUiEffect`;
-- вызывать `UseCase`, а не repository/API/DAO напрямую;
-- различать initial loading и refresh;
-- быть независимой от `NavController` и Compose UI деталей.
-
-Главная практическая формула для текущего проекта:
+Текущая практическая формула выглядит так:
 
 ```text
-WatchlistScreen отправляет Action.
-WatchlistViewModel обновляет State.
-WatchlistViewModel эмитит Effect.
-UI исполняет Effect.
+WatchlistViewModel owns:
+- watchlist state,
+- explorer controls state,
+- smart refresh lifecycle,
+- one-shot effects.
 ```
 
+Именно такое описание соответствует нынешнему коду `MOEX Monitor`.

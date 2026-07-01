@@ -1,451 +1,306 @@
 # Архитектура `Hilt` в проекте `MOEX Monitor`
 
-## Цель документа
-Этот документ описывает, как использовать `Hilt` в проекте `MOEX Monitor`: какие зависимости через него инжектить, где размещать модули, как организовать граф зависимостей и в каком порядке внедрять DI без лишнего переусложнения.
-
-Документ опирается на уже существующую структуру проекта:
-- `MoexRemoteDataSource`
-- `Room` (`AppDatabase`, `Dao`, `Entity`)
-- local data source
-- `SecurityRepository`
-- будущий слой `usecase`
+Документ описывает **текущее использование `Hilt` в кодовой базе**. Он заменяет старое описание поэтапного внедрения: DI уже интегрирован в приложение и покрывает основные слои `Room`, сеть, репозитории и `ViewModel`.
 
 ---
 
-## 1. Зачем `Hilt` нужен именно в этом проекте
+## 1. Роль `Hilt` в текущей архитектуре
 
-На раннем этапе зависимости можно собирать вручную:
-- создать `Room.databaseBuilder(...)`
-- получить `Dao`
-- создать local data source
-- создать repository
-- передать всё в `Activity`
+`Hilt` используется как инфраструктурный слой для сборки зависимостей между:
+- `Room`;
+- Retrofit-клиентами для `MOEX` и `GigaChat`;
+- local/remote data source;
+- repository implementations;
+- `@HiltViewModel`-классами.
 
-Но в `MOEX Monitor` проект уже дорос до точки, где ручная сборка начинает мешать.
-
-### Уже есть несколько уровней зависимостей
-- `AppDatabase`
-- `SavedSecurityDao`
-- `PriceSnapshotDao`
-- `SecuritiesLocalDataSource`
-- `PriceSnapshotLocalDataSource`
-- `MoexRemoteDataSource`
-- `SecurityRepositoryImpl`
-- будущие `UseCase`
-- будущие `ViewModel`
-
-### Главная польза `Hilt`
-`Hilt` позволяет:
-- убрать ручную сборку зависимостей из `Activity`;
-- централизовать создание `Room`, `Dao`, repository и use case;
-- сделать зависимости явными через конструкторы;
-- упростить тестирование и замену реализаций;
-- подготовить проект к `ViewModel`-слою.
-
----
-
-## 2. Место `Hilt` в архитектуре
-
-`Hilt` — это не отдельный слой бизнес-логики, а инфраструктурный механизм доставки зависимостей между слоями.
-
-### Архитектурная схема
+Архитектурная цепочка выглядит так:
 
 ```text
-UI (Activity / ViewModel)
-    -> UseCase
-        -> Repository
-            -> LocalDataSource / RemoteDataSource
-                -> Room / MoexApi
+Composable screen
+    -> HiltViewModel
+        -> UseCase
+            -> Repository interface
+                -> Repository implementation
+                    -> DataSource / API / DAO
 ```
 
-`Hilt` проходит через все эти слои и отвечает только за:
-- создание объектов;
-- lifecycle этих объектов;
-- правильную доставку зависимостей в конструкторы.
+`Hilt` отвечает только за создание и связывание объектов. Бизнес-логика остаётся в `usecase`, `repository` и `ViewModel`.
 
 ---
 
-## 3. Что в проекте лучше инжектить через `Hilt`
+## 2. Точки входа Hilt
 
-## 3.1. `Application`
-Нужен `Application` класс с:
-- `@HiltAndroidApp`
+### `MoexMonitorApplication`
+Файл: `app/src/main/java/com/moexmonitor/app/MoexMonitorApplication.kt`
 
-Это точка входа `Hilt` в приложение.
+```kotlin
+@HiltAndroidApp
+class MoexMonitorApplication : Application()
+```
 
-В вашем проекте это:
-- `MoexMonitorApplication`
+Это корневая точка входа в DI-граф приложения.
 
-И он должен быть прописан в `AndroidManifest.xml`.
+### `MainActivity`
+Файл: `app/src/main/java/com/moexmonitor/app/MainActivity.kt`
 
----
+```kotlin
+@AndroidEntryPoint
+class MainActivity : ComponentActivity()
+```
 
-## 3.2. Android entry points
-На первом этапе это:
-- `MainActivity` с `@AndroidEntryPoint`
+`MainActivity` не собирает зависимости вручную. Она только поднимает Compose-root.
 
-Позже:
-- `ViewModel` с `@HiltViewModel`
-- `Fragment`, если появятся
-- другие Android-компоненты при необходимости
+### `@HiltViewModel`
+В проекте уже используются Hilt ViewModel:
+- `WatchlistViewModel`
+- `AddScreenViewModel`
+- `SecurityDetailsViewModel`
 
----
-
-## 3.3. `Room`
-Через `Hilt` логично инжектить:
-- `AppDatabase`
-- `SavedSecurityDao`
-- `PriceSnapshotDao`
-
-### Почему
-Это singleton/infra зависимости, которые не должны создаваться вручную в `Activity`.
+Каждая из них получает зависимости через constructor injection.
 
 ---
 
-## 3.4. local data source
-Через `Hilt` логично создавать:
-- `SecuritiesLocalDataSource`
-- `PriceSnapshotLocalDataSource`
+## 3. Актуальные Hilt-модули
 
-### Почему
-Они зависят от `Dao` и являются типичными data-layer зависимостями, хорошо подходящими под constructor injection.
+Папка: `app/src/main/java/com/moexmonitor/app/di/`
 
----
+### 3.1 `DatabaseModule`
+Файл: `di/DatabaseModule.kt`
 
-## 3.5. remote data source
-В текущем проекте `MoexRemoteDataSource` сделан как `object`.
+Провайдеры:
+- `provideAppDatabase(...)`
+- `provideSavedSecurityDao(...)`
+- `providePriceSnapshotDao(...)`
 
-### Практический вывод
-Пока можно оставить его как есть и не инжектить через `Hilt`.
+Что создаётся:
+- singleton `AppDatabase`;
+- singleton `SavedSecurityDao`;
+- singleton `PriceSnapshotDao`.
 
-Но в долгую лучше перевести его в обычный класс и инжектить так же, как остальные data source.
+Особенности:
+- база создаётся через `Room.databaseBuilder(...)`;
+- имя файла БД сейчас задано строкой `"security_entities"`;
+- модуль установлен в `SingletonComponent`.
 
-### Почему это лучше потом
-- единый стиль зависимостей;
-- лучше тестируемость;
-- отсутствие глобального singleton-style объекта;
-- проще подменять реализацию.
+### 3.2 `MoexApiModule`
+Файл: `di/MoexApiModule.kt`
 
----
+Провайдер:
+- `provideMoexApiInterface()`
 
-## 3.6. Repository
-Через `Hilt` нужно инжектить:
-- `SecurityRepositoryImpl`
+Что создаётся:
+- singleton Retrofit API для `MOEX ISS`.
 
-А верхним слоям отдавать интерфейс:
-- `SecurityRepository`
+Текущие параметры:
+- `BASE_URL = "https://iss.moex.com/"`
+- `GsonConverterFactory`
 
-### Какой паттерн здесь нужен
-`@Binds` или `@Provides` binding:
+### 3.3 `SecurityRepositoryModule`
+Файл: `di/SecurityRepositoryModule.kt`
+
+Binding:
 
 ```text
 SecurityRepository <- SecurityRepositoryImpl
 ```
 
----
+Используется `@Binds`, так как `SecurityRepositoryImpl` создаётся через constructor injection.
 
-## 3.7. UseCase
-Как только начнёте писать use case-классы, их очень удобно строить через constructor injection.
+### 3.4 `GigaChatNetworkModule`
+Файл: `di/GigaChatNetworkModule.kt`
 
-Например:
-- `AddSecurityByIsinUseCase(repository)`
-- `GetSavedSecuritiesUseCase(repository)`
-- `RefreshSecurityUseCase(repository)`
+Провайдеры:
+- `provideGigaChatOkHttpClient()`
+- `provideGigaChatApiService(client)`
 
-### Почему
-UseCase-слой обычно как раз и выигрывает больше всего от `Hilt`, потому что без него придётся вручную собирать цепочку:
-- repository
-- затем use case
-- затем `ViewModel`
+Что создаётся:
+- singleton `OkHttpClient`;
+- singleton Retrofit API для `GigaChat`.
 
----
+Текущие параметры:
+- `GIGACHAT_BASE_URL = "https://gigachat.devices.sberbank.ru/"`
+- timeout по 30 секунд.
 
-## 3.8. ViewModel
-Когда появится `ViewModel`, её тоже лучше сразу строить через `Hilt`:
-- `@HiltViewModel`
-- constructor injection use case-ов
+### 3.5 `GigaChatModule`
+Файл: `di/GigaChatModule.kt`
 
-Это даст чистую схему:
+Bindings:
 
 ```text
-ViewModel <- UseCase <- Repository <- DataSources <- DB/API
+GigaChatInterface <- GigaChatInterfaceImpl
+GigaChatRepository <- GigaChatRepositoryImpl
 ```
 
----
-
-## 4. Что пока НЕ обязательно инжектить через `Hilt`
-
-На текущем этапе не обязательно через `Hilt` оформлять:
-- все mapper-ы как отдельные DI-объекты;
-- все utility-классы;
-- простые `object`-helper-ы без состояния.
-
-Например:
-- `ShareResponseResultToSavedSecurityEntityMapper`
-- `BondResponseResultToSavedSecurityEntityMapper`
-- `SavedSecurityEntityToSavedSecurityMapper`
-
-могут спокойно оставаться `object`, если в них нет состояния.
+Это разделяет:
+- сетевой интерфейс/адаптер GigaChat;
+- repository-слой, который добавляет token cache и retry-логику.
 
 ---
 
-## 5. Рекомендуемая структура файлов для `Hilt`
+## 4. Что Hilt создаёт через constructor injection
 
-### В проекте имеет смысл завести папку
+Помимо модулей, значительная часть графа собирается автоматически через `@Inject constructor`.
 
-```text
-app/src/main/java/com/moexmonitor/app/di/
-```
-
-И внутри держать модули.
-
----
-
-## 5.1. `DatabaseModule`
-
-Рекомендуемая ответственность:
-- `provideDatabase(...)`
-- `provideSavedSecurityDao(...)`
-- `providePriceSnapshotDao(...)`
-
-### Что должно поставляться из модуля
-- singleton `AppDatabase`
-- DAO из него
-
----
-
-## 5.2. `DataSourceModule`
-
-Рекомендуемая ответственность:
-- `provideSecuritiesLocalDataSource(...)`
-- `providePriceSnapshotLocalDataSource(...)`
-- позже, при необходимости, `provideMoexRemoteDataSource(...)`
-
-### Что важно
-Если `MoexRemoteDataSource` остаётся `object`, отдельный provider не обязателен.
-
----
-
-## 5.3. `RepositoryModule`
-
-Рекомендуемая ответственность:
-- связывать интерфейс и реализацию repository
-
-То есть:
-- `SecurityRepositoryImpl -> SecurityRepository`
-
-### Это лучше делать через `@Binds`
-Потому что repository — обычная зависимость с constructor injection.
-
----
-
-## 5.4. `UseCaseModule` — опционально
-Если use case-ы будут простыми классами с `@Inject constructor`, отдельный модуль может и не понадобиться.
-
-Он пригодится, если:
-- use case-ы требуют фабрик;
-- нужны именованные зависимости;
-- хотите централизовать wiring.
-
-На первом этапе, скорее всего, не нужен.
-
----
-
-## 6. Какие зависимости лучше делать `@Singleton`
-
-## Да, `@Singleton` логичен для:
-- `AppDatabase`
-- `SecurityRepositoryImpl`
-- local data source
-- при желании remote data source
-
-### Почему
-Эти объекты:
-- не должны плодиться без нужды;
-- обслуживают всё приложение;
-- логически являются shared services.
-
----
-
-## 7. Constructor injection vs module providers
-
-## 7.1. Constructor injection использовать там, где можно
-
-Подходит для:
+### Data sources
+- `MoexRemoteDataSource`
 - `SecuritiesLocalDataSource`
 - `PriceSnapshotLocalDataSource`
+- `GigaChatDataSource`
+
+### Repository implementations
 - `SecurityRepositoryImpl`
-- use case-классов
+- `GigaChatRepositoryImpl`
 
-### Почему
-Это самый чистый способ объявления зависимостей.
+### Use case-слой
+Все текущие use case-классы создаются без отдельного `UseCaseModule`:
+- `AddSecurityByIsinUseCase`
+- `GetSavedSecuritiesUseCase`
+- `GetSavedSecurityByIsinUseCase`
+- `GetSecurityPriceChartUseCase`
+- `ObserveSavedSecuritiesUseCase`
+- `RefreshAllSecuritiesUseCase`
+- `RefreshSecurityUseCase`
+- `RemoveSecurityUseCase`
+- `RequestAiAnalysisUseCase`
+- `SmartRefreshSecuritiesUseCases`
+
+Причина простая: у них обычные зависимости, и constructor injection полностью достаточен.
 
 ---
 
-## 7.2. `@Provides` использовать там, где нужен фабричный способ создания
+## 5. Актуальный граф зависимостей
 
-Подходит для:
-- `Room.databaseBuilder(...)`
+### 5.1 Watchlist flow
+
+```text
+WatchlistScreen
+    -> WatchlistViewModel
+        -> ObserveSavedSecuritiesUseCase
+        -> RemoveSecurityUseCase
+        -> SmartRefreshSecuritiesUseCases
+            -> SecurityRepository
+                -> SecurityRepositoryImpl
+                    -> MoexRemoteDataSource
+                    -> SecuritiesLocalDataSource
+                    -> PriceSnapshotLocalDataSource
+```
+
+### 5.2 Add screen flow
+
+```text
+AddSecurityScreen
+    -> AddScreenViewModel
+        -> AddSecurityByIsinUseCase
+            -> SecurityRepository
+                -> SecurityRepositoryImpl
+```
+
+### 5.3 Security details flow
+
+```text
+SecurityDetailsScreen
+    -> SecurityDetailsViewModel
+        -> GetSavedSecurityByIsinUseCase
+        -> GetSecurityPriceChartUseCase
+        -> RefreshSecurityUseCase
+            -> SecurityRepository
+        -> RequestAiAnalysisUseCase
+            -> GigaChatRepository
+                -> GigaChatRepositoryImpl
+                    -> GigaChatDataSource
+                    -> GigaChatApiService
+```
+
+---
+
+## 6. Почему структура модулей именно такая
+
+### Через `@Provides`
+Сейчас через `@Provides` создаются зависимости, требующие фабричного создания:
+- `AppDatabase`
 - DAO из `AppDatabase`
-- возможно `Retrofit` / `OkHttp`, когда начнёте инжектить сеть полностью через `Hilt`
+- Retrofit API clients
+- `OkHttpClient`
 
----
-
-## 7.3. `@Binds` использовать для интерфейсов
-
-Подходит для:
+### Через `@Binds`
+Через `@Binds` оформлены interface-to-implementation связи:
 - `SecurityRepository <- SecurityRepositoryImpl`
+- `GigaChatInterface <- GigaChatInterfaceImpl`
+- `GigaChatRepository <- GigaChatRepositoryImpl`
+
+### Через constructor injection
+Так создаются обычные классы без специальных фабрик:
+- data source;
+- use case;
+- `ViewModel`.
 
 ---
 
-## 8. Рекомендуемая целевая схема зависимостей
+## 7. Scope и жизненный цикл
+
+### `@Singleton`
+Singleton-область сейчас уместно используется для:
+- `AppDatabase`
+- DAO
+- `MoexApiInterface`
+- `OkHttpClient`
+- `GigaChatApiService`
+- `SecurityRepositoryImpl`
+- `GigaChatRepositoryImpl`
+- data source, помеченных `@Singleton`
+
+Это соответствует их роли shared infrastructure / shared data services.
+
+### Без явного scope
+Use case-классы и `ViewModel` не объявлены singleton, что корректно:
+- use case лёгкие и без собственного состояния;
+- lifecycle `ViewModel` должен управляться Android/Hilt.
+
+---
+
+## 8. Что важно про текущее состояние
+
+### Уже хорошо оформлено
+- нет ручной сборки зависимостей в `Activity`;
+- repository инжектятся как интерфейсы;
+- `Room`, DAO и сети централизованы в `di/`;
+- use case-слой не требует отдельного модуля;
+- все основные экраны работают через `@HiltViewModel`.
+
+### Чего сейчас нет
+- отдельных qualifier-ов для разных `OkHttpClient`/`Retrofit`, кроме логического разнесения по модулям;
+- test-specific production/test module split внутри `docs`-описания;
+- модулей для `Dispatchers`;
+- отдельного `UseCaseModule`.
+
+Это нормально для текущего размера приложения.
+
+---
+
+## 9. Практические правила для дальнейших изменений
+
+1. **Новые repository интерфейсы** добавлять через `@Binds`, если реализация уже имеет `@Inject constructor`.
+2. **Новые Retrofit/Room factory-зависимости** создавать через `@Provides`.
+3. **Новые use case-классы** по умолчанию оставлять на constructor injection без отдельного модуля.
+4. **UI-слой** не должен напрямую получать DAO, API service или implementation-репозитории.
+5. Если появятся несколько экземпляров одного типа (`Retrofit`, `OkHttpClient`, `CoroutineDispatcher`) — тогда вводить qualifier-ы осознанно, а не заранее.
+
+---
+
+## 10. Итог
+
+DI-архитектура проекта уже находится в рабочем состоянии и строится по понятной схеме:
 
 ```text
-@HiltAndroidApp
-MoexMonitorApplication
-
-@AndroidEntryPoint
-MainActivity / later ViewModel host
-
-DatabaseModule
-    -> AppDatabase
-    -> SavedSecurityDao
-    -> PriceSnapshotDao
-
-DataSourceModule
-    -> SecuritiesLocalDataSource
-    -> PriceSnapshotLocalDataSource
-    -> (optional) MoexRemoteDataSource
-
-RepositoryModule
-    -> SecurityRepositoryImpl bound as SecurityRepository
-
-UseCases
-    -> inject SecurityRepository
-
-ViewModel
-    -> inject UseCases
+Hilt modules -> infrastructure objects
+constructor injection -> app services and use cases
+@HiltViewModel -> screen-level orchestration
 ```
 
----
+Практически это означает следующее:
+- `MainActivity` и Compose-экраны не знают, как собирать зависимости;
+- `ViewModel` получает готовые use case;
+- use case получает интерфейсы репозиториев;
+- реализации репозиториев получают data source и API/DAO через Hilt.
 
-## 9. Поэтапный план внедрения `Hilt`
-
-## Шаг 1. Включить `Hilt` инфраструктурно
-
-Уже должно быть:
-- plugin в Gradle;
-- dependency `hilt-android`;
-- compiler dependency;
-- `@HiltAndroidApp`;
-- `@AndroidEntryPoint`;
-- `Application` в манифесте.
-
----
-
-## Шаг 2. Завести `DatabaseModule`
-
-Первый полезный модуль — именно `Room`.
-
-### Это даст
-возможность перестать создавать БД вручную в `Activity`.
-
----
-
-## Шаг 3. Перевести local data source на constructor injection
-
-То есть:
-- `SecuritiesLocalDataSource(savedSecurityDao)`
-- `PriceSnapshotLocalDataSource(priceSnapshotDao)`
-
-создаются уже через `Hilt`, а не вручную.
-
----
-
-## Шаг 4. Подключить repository через `Hilt`
-
-Чтобы `Activity` / `ViewModel` больше не создавали:
-- `SecurityRepositoryImpl(...)`
-
-вручную.
-
----
-
-## Шаг 5. Только потом активно писать use case-слой
-
-На этом этапе use case-ы уже легко подключать через constructor injection.
-
----
-
-## 10. Что не стоит делать сразу
-
-Пока не нужно:
-- тащить каждый mapper в DI-граф;
-- делать слишком много Hilt-модулей;
-- внедрять qualifiers без необходимости;
-- смешивать test wiring и production wiring.
-
-На старте достаточно:
-- 2–3 модуля;
-- constructor injection там, где можно;
-- singleton для базовых app-level зависимостей.
-
----
-
-## 11. Практические рекомендации именно для вашего проекта
-
-## Сейчас уже логично перевести на `Hilt`
-
-### В первую очередь:
-1. `AppDatabase`
-2. `SavedSecurityDao`
-3. `PriceSnapshotDao`
-4. `SecuritiesLocalDataSource`
-5. `PriceSnapshotLocalDataSource`
-6. `SecurityRepositoryImpl`
-
-### Пока можно не трогать:
-1. `MoexRemoteDataSource` как `object`
-2. mapper-ы как `object`
-
-### Следующим шагом:
-3. use case-классы
-4. `ViewModel`
-
----
-
-## 12. Почему `Hilt` лучше внедрять до массового написания use case
-
-Если use case-ы писать без DI, очень быстро появится ручная сборка:
-
-```text
-Activity
- -> build database
- -> get dao
- -> create local data source
- -> create repository
- -> create use case
- -> pass to viewmodel
-```
-
-Потом всё это всё равно придётся рефакторить.
-
-### Поэтому лучший момент
-После готового repository и до большого количества use case-ов — это как раз удачная точка для внедрения `Hilt`.
-
----
-
-## 13. Итог
-
-`Hilt` в `MOEX Monitor` нужен не ради моды, а потому что проект уже имеет устойчивую многослойную структуру, где ручная сборка зависимостей начинает мешать.
-
-Главный смысл `Hilt` в вашем проекте:
-- убрать ручное создание `Room`, DAO, local data source и repository;
-- подготовить чистую основу для `usecase` и `ViewModel`;
-- сохранить зависимости явными и тестируемыми.
-
-### Самая практичная стратегия
-- внедрить `Hilt` для `Room` + local data source + repository;
-- use case-слой писать уже поверх готового DI;
-- remote source и mapper-ы переводить на `Hilt` только там, где это реально даёт пользу.
-
+Именно это соответствует текущему коду `MOEX Monitor`.

@@ -1,486 +1,323 @@
-# Архитектура локальной базы данных: MOEX Monitor
+# Архитектура локальной базы данных `MOEX Monitor`
 
-Документ описывает рекомендуемую структуру локальной базы данных приложения `MOEX Monitor` на базе `Room`.
-
-Цель документа — зафиксировать:
-- какие сущности должны храниться локально;
-- какова роль `Entity`, `DAO`, `LocalDataSource`, `Repository`;
-- какие связи и сценарии доступа к данным нужны для MVP;
-- как встроить локальную БД в уже существующий `MOEX remote` слой.
+Документ описывает **текущее состояние локального слоя хранения** в приложении. База данных уже реализована на `Room` и используется как источник истины для watchlist и последних snapshot-данных по бумагам.
 
 ---
 
-## 1. Зачем приложению локальная БД
+## 1. Роль `Room` в текущей архитектуре
 
-Локальная БД нужна не просто как кэш, а как основа пользовательского сценария.
+Локальная БД используется не как вспомогательный кеш, а как основа пользовательского сценария:
+- watchlist хранится локально;
+- список бумаг отображается реактивно из `Room Flow`;
+- последняя цена и связанные рыночные поля читаются из snapshot-таблицы;
+- refresh обновляет БД, а не UI напрямую.
 
-После интеграции с `MOEX API` приложение уже умеет:
-- искать бумагу по `ISIN`;
-- определять её тип;
-- получать текущие данные по акции или облигации.
-
-Но для реального приложения этого недостаточно. Нужна возможность:
-- сохранить список бумаг пользователя;
-- быстро показывать список при запуске приложения;
-- хранить последние полученные данные;
-- переживать отсутствие сети;
-- не выполнять повторный поиск по `ISIN` при каждом обновлении.
-
-Именно для этого вводится `Room`.
-
----
-
-## 2. Роль локальной БД в общей архитектуре
-
-Поток данных должен выглядеть так:
+Текущий поток данных:
 
 ```text
 UI / ViewModel
     -> UseCase
-        -> Repository
+        -> SecurityRepository
             -> LocalDataSource / RemoteDataSource
-                -> DAO / Room / MOEX API
+                -> Room / MOEX API
 ```
 
-### Что это значит по слоям
-
-#### `RemoteDataSource`
-Отвечает за доступ к `MOEX API`:
-- поиск бумаги по `ISIN`;
-- получение текущих данных;
-- парсинг ответа;
-- mapping remote response в data-модели.
-
-#### `LocalDataSource`
-Отвечает за доступ к локальной БД:
-- сохранение бумаг;
-- чтение списка;
-- сохранение snapshot-ов цены;
-- чтение последних snapshot-ов.
-
-#### `Repository`
-Скрывает от верхних слоёв:
-- откуда пришли данные: из сети или из БД;
-- когда нужен сетевой запрос;
-- когда можно использовать локальные данные;
-- как объединить локальные сущности и сетевые результаты.
-
----
-
-## 3. Основные сущности БД для MVP
-
-Для первого рабочего этапа достаточно двух основных таблиц.
-
-### 3.1 `SavedSecurityEntity`
-Хранит бумаги, которые пользователь добавил в watchlist.
-
-Это не просто `ISIN`, а уже результат успешного resolve из `MOEX`.
-
-#### Зачем хранить эту сущность
-Чтобы не выполнять поиск по `ISIN` при каждом обновлении.
-После первого поиска нужно сохранить ключевые идентификаторы, необходимые для дальнейших запросов.
-
-#### Рекомендуемые поля
-- `id: Long` — локальный primary key;
-- `isin: String` — уникальный идентификатор бумаги, вводимый пользователем;
-- `secid: String` — идентификатор бумаги в `MOEX`;
-- `shortName: String` — короткое имя;
-- `fullName: String` — полное имя;
-- `type: String` — тип бумаги из remote модели;
-- `group: String` — группа инструмента (`stock_shares`, `stock_bonds` и т.п.);
-- `market: String` — нормализованный рынок (`shares`, `bonds`);
-- `primaryBoardId: String?` — board из search response;
-- `marketPriceBoardId: String?` — board с приоритетом для market data;
-- `effectiveBoardId: String` — уже вычисленный board для последующих запросов;
-- `addedAt: Long` — timestamp добавления;
-- `lastResolvedAt: Long` — когда бумага была последний раз успешно разрешена через `ISIN`.
-
-#### Ограничения
-- `isin` должен быть `UNIQUE`;
-- индексы нужны минимум для:
-  - `isin`
-  - `secid`
-  - `market`
-
----
-
-### 3.2 `PriceSnapshotEntity`
-Хранит последний полученный snapshot рыночных данных.
-
-На MVP можно хранить только актуальное состояние или ограниченную историю.
-
-#### Зачем хранить snapshot
-Чтобы:
-- быстро показывать список бумаг без нового запроса в сеть;
-- иметь offline fallback;
-- отображать время последнего обновления;
-- позже при желании расширить хранение до истории.
-
-#### Рекомендуемые поля
-- `id: Long` — primary key;
-- `securityId: Long` — внешний ключ на `SavedSecurityEntity.id`;
-- `lastPrice: Double?` — последняя цена;
-- `openPrice: Double?` — цена открытия;
-- `lowPrice: Double?` — минимум;
-- `highPrice: Double?` — максимум;
-- `changePercent: Double?` — изменение в процентах;
-- `volumeToday: Long?` — объём;
-- `yield: Double?` — доходность для облигаций, если доступна;
-- `effectiveYield: Double?` — эффективная доходность для облигаций, если доступна;
-- `couponValue: Double?` — купон, если применимо;
-- `nextCouponDate: String?` — дата ближайшего купона;
-- `accruedInterest: Double?` — НКД;
-- `maturityDate: String?` — дата погашения;
-- `updatedAt: Long` — время получения snapshot.
-
-#### Почему часть полей nullable
-Потому что акции и облигации имеют разные наборы полей.
-Одна таблица snapshot-ов для MVP допустима, если часть bond-specific полей nullable.
-
-#### Индексы
-- `securityId`
-- `updatedAt`
-
-#### Связь
-- `Many snapshots -> one saved security`
-
----
-
-## 4. Связи между сущностями
-
-Минимальная связь для MVP:
+И обратно:
 
 ```text
-SavedSecurityEntity (1) ---- (N) PriceSnapshotEntity
-```
-
-### Практический смысл
-- одна бумага хранится в таблице сохранённых инструментов;
-- для неё можно хранить один или несколько snapshot-ов цены.
-
-### Варианты хранения
-
-#### Вариант A — только последний snapshot
-Самый простой вариант для начала.
-
-Плюсы:
-- меньше данных;
-- проще DAO;
-- проще UI списка.
-
-Минусы:
-- нет истории.
-
-#### Вариант B — ограниченная история
-Например хранить последние N snapshot-ов на бумагу.
-
-Плюсы:
-- можно позже использовать для графика или detail screen.
-
-Минусы:
-- сложнее чистка данных.
-
-### Рекомендация для MVP
-Начать с хранения последнего snapshot-а или маленького хвоста истории.
-Если хотите сделать минимально просто, храните только актуальный snapshot на бумагу.
-
----
-
-## 5. DAO: зачем они нужны и что должны делать
-
-`DAO` (`Data Access Object`) — это слой доступа к таблицам БД.
-
-Смысл `DAO`:
-- инкапсулировать SQL и работу с `Room`;
-- не пускать верхние слои напрямую в базу;
-- держать операции чтения/записи централизованно.
-
-### Что DAO не должен делать
-`DAO` не должен:
-- знать про `MOEX API`;
-- ходить в сеть;
-- решать бизнес-правила уровня приложения;
-- решать, когда брать данные из локального кэша, а когда из сети.
-
-Это ответственность `Repository`.
-
----
-
-## 6. Рекомендуемые DAO для первого этапа
-
-### 6.1 `SavedSecurityDao`
-Работает с таблицей `SavedSecurityEntity`.
-
-#### Логически должен уметь
-- получить все сохранённые бумаги;
-- получить бумагу по `isin`;
-- получить бумагу по `id`;
-- вставить бумагу;
-- обновить бумагу;
-- удалить бумагу;
-- получить количество бумаг в watchlist.
-
-#### Для каких сценариев это нужно
-- добавление бумаги;
-- проверка дубликатов;
-- контроль лимита 50 бумаг;
-- чтение списка бумаг;
-- удаление бумаги.
-
----
-
-### 6.2 `PriceSnapshotDao`
-Работает с таблицей `PriceSnapshotEntity`.
-
-#### Логически должен уметь
-- вставить snapshot;
-- обновить последний snapshot;
-- получить последний snapshot по `securityId`;
-- получить список последних snapshot-ов для всех бумаг;
-- удалить snapshot-ы по бумаге;
-- при хранении истории — удалить старые snapshot-ы.
-
-#### Для каких сценариев это нужно
-- refresh одной бумаги;
-- refresh всех бумаг;
-- показ списка с последней ценой;
-- offline fallback.
-
----
-
-## 7. Нужны ли relation-модели
-
-Да, для списка бумаг relation-модель будет полезна.
-
-### Пример логики relation
-Нужен объект, который читает:
-- `SavedSecurityEntity`
-- плюс последний `PriceSnapshotEntity`
-
-и возвращает их вместе.
-
-### Зачем это нужно
-Чтобы `Repository` не делал вручную много запросов и join-логику на верхнем уровне.
-
-### Рекомендуемая relation-модель
-Например по смыслу:
-- `SavedSecurityWithLastSnapshot`
-
-Она пригодится для:
-- главного экрана списка;
-- офлайн-режима;
-- будущего `ObserveSavedSecuritiesUseCase`.
-
----
-
-## 8. Локальный data source
-
-Между `DAO` и `Repository` удобно добавить `LocalDataSource`.
-
-### Зачем он нужен
-Чтобы `Repository` не работал напрямую с несколькими DAO и не знал детали `Room` API.
-
-### Рекомендуемые классы
-- `SecuritiesLocalDataSource`
-- `PriceSnapshotLocalDataSource`
-
-или один объединённый local data source, если хотите стартовать проще.
-
-### Что он должен делать
-- оборачивать вызовы DAO;
-- предоставлять более предметные методы;
-- работать только с локальным хранилищем.
-
-### Чего он не должен делать
-- вызывать `MOEX API`;
-- решать бизнес-правила добавления бумаги;
-- выбирать источник данных между local и remote.
-
----
-
-## 9. Repository поверх local и remote
-
-Следующий слой после `DAO` и `LocalDataSource` — `Repository`.
-
-### Зачем он нужен
-Он скрывает от верхних слоёв:
-- сеть это или база;
-- как происходит синхронизация;
-- как данные из `MOEX` превращаются в локальные записи;
-- как получить кэшированные данные при ошибке сети.
-
-### На уровне сценариев `Repository` должен уметь
-- добавить бумагу по `ISIN`;
-- получить список сохранённых бумаг;
-- удалить бумагу;
-- обновить данные по одной бумаге;
-- обновить данные по всем бумагам;
-- получить детали бумаги;
-- вернуть кэшированные данные при отсутствии сети.
-
-### Важное правило
-`ViewModel` и `UseCase` не должны напрямую работать ни с `DAO`, ни с `MoexRemoteDataSource`.
-Они должны обращаться к `Repository`.
-
----
-
-## 10. Рекомендуемая структура папок для БД
-
-Внутри `app/src/main/java/com/moexmonitor/app/data/` структура может быть такой:
-
-```text
-data/
-├── db/
-│   ├── AppDatabase.kt
-│   ├── dao/
-│   │   ├── SavedSecurityDao.kt
-│   │   └── PriceSnapshotDao.kt
-│   ├── entity/
-│   │   ├── SavedSecurityEntity.kt
-│   │   └── PriceSnapshotEntity.kt
-│   ├── relation/
-│   │   └── SavedSecurityWithLastSnapshot.kt
-│   └── mapper/
-│       ├── SavedSecurityEntityMapper.kt
-│       ├── PriceSnapshotEntityMapper.kt
-│       └── SavedSecurityWithLastSnapshotMapper.kt
-├── datasource/
-│   ├── local/
-│   │   ├── SecuritiesLocalDataSource.kt
-│   │   └── PriceSnapshotLocalDataSource.kt
-│   └── remote/
-│       └── MoexRemoteDataSource.kt
-└── repository/
-    └── SecuritiesRepositoryImpl.kt
+Room Flow
+    -> SecurityRepository.observeSavedSecurities()
+        -> ObserveSavedSecuritiesUseCase
+            -> WatchlistViewModel
+                -> WatchlistUiState
 ```
 
 ---
 
-## 11. Как будет работать основной сценарий через БД
+## 2. `AppDatabase`
 
-### 11.1 Добавление бумаги по `ISIN`
-Поток такой:
+Файл: `app/src/main/java/com/moexmonitor/app/data/db/AppDatabase.kt`
 
-```text
-UI -> ViewModel -> AddSecurityByIsinUseCase -> Repository
-    -> LocalDataSource / DAO: проверить дубликат и лимит
-    -> RemoteDataSource: resolve по ISIN и получить current info
-    -> LocalDataSource / DAO: сохранить SavedSecurityEntity
-    -> LocalDataSource / DAO: сохранить первый PriceSnapshotEntity
+Текущая конфигурация:
+
+```kotlin
+@Database(
+    entities = [SavedSecurityEntity::class, PriceSnapshotEntity::class],
+    version = 2,
+    exportSchema = false,
+)
+abstract class AppDatabase : RoomDatabase()
 ```
 
-### 11.2 Загрузка списка бумаг
-
-```text
-UI -> ViewModel -> ObserveSavedSecuritiesUseCase -> Repository
-    -> LocalDataSource / DAO: получить список SavedSecurity + last snapshot
-```
-
-### 11.3 Refresh всех бумаг
-
-```text
-UI -> ViewModel -> RefreshAllSecuritiesUseCase -> Repository
-    -> LocalDataSource / DAO: получить список сохранённых бумаг
-    -> RemoteDataSource: обновить каждую бумагу по secid/effectiveBoardId/market
-    -> LocalDataSource / DAO: обновить snapshot-ы
-```
-
-### 11.4 Offline fallback
-
-```text
-Repository
-    -> пробует обновить remote данные
-    -> если ошибка сети: возвращает локальные snapshot-ы
-```
-
----
-
-## 12. Почему важно хранить `secid`, `market` и `effectiveBoardId`
-
-Это одно из ключевых архитектурных решений.
-
-После первого resolve по `ISIN` нужно сохранить:
-- `secid`
-- `market`
-- `effectiveBoardId`
-
-### Почему
-Потому что без этого при каждом refresh пришлось бы:
-1. снова искать бумагу по `ISIN`;
-2. снова выбирать лучшего кандидата;
-3. снова вычислять board.
-
-Это лишняя нагрузка на сеть и лишняя логика.
-
-### Правильная стратегия
-- `ISIN` нужен как пользовательский ключ;
-- `secid + market + effectiveBoardId` нужны как runtime ключи для регулярного обновления.
-
----
-
-## 13. Что пока не нужно усложнять
-
-Для MVP пока не обязательно добавлять:
-- отдельную таблицу истории цен за большой период;
-- relation-модели под графики;
-- сложные составные индексы без реальной необходимости;
-- таблицу AI-анализа, если сейчас фокус на watchlist и refresh;
-- сложную нормализацию под разные типы инструментов.
-
-### Практический фокус первого этапа
-Сначала сделать так, чтобы стабильно работали:
-- сохранение бумаг;
-- чтение списка;
-- refresh snapshot-ов;
-- offline fallback.
-
----
-
-## 14. Минимальный набор файлов для следующего этапа
-
-Если идти по шагам, то сначала достаточно создать:
-
-### База и entity
-- `data/db/AppDatabase.kt`
-- `data/db/entity/SavedSecurityEntity.kt`
-- `data/db/entity/PriceSnapshotEntity.kt`
-
-### DAO
-- `data/db/dao/SavedSecurityDao.kt`
-- `data/db/dao/PriceSnapshotDao.kt`
-
-### Local data source
-- `data/datasource/local/SecuritiesLocalDataSource.kt`
-
-### Repository
-- `data/repository/SecuritiesRepositoryImpl.kt`
-- `domain/repository/SecuritiesRepository.kt`
-
-### Domain model / use case
-- `domain/model/SavedSecurity.kt`
-- `domain/model/PriceSnapshot.kt`
-- `domain/usecase/AddSecurityByIsinUseCase.kt`
-- `domain/usecase/ObserveSavedSecuritiesUseCase.kt`
-
----
-
-## 15. Краткий итог
-
-Локальная БД в `MOEX Monitor` — это не просто технический storage, а фундамент пользовательского сценария.
-
-### Основная идея
-- `RemoteDataSource` умеет получить данные из `MOEX`;
-- `Room` хранит watchlist и последние snapshot-ы;
-- `DAO` даёт низкоуровневый доступ к таблицам;
-- `LocalDataSource` оборачивает `DAO`;
-- `Repository` скрывает, откуда взяты данные и как они синхронизируются.
-
-### Для MVP достаточно
+В БД сейчас две сущности:
 - `SavedSecurityEntity`
 - `PriceSnapshotEntity`
-- `SavedSecurityDao`
-- `PriceSnapshotDao`
-- `SecuritiesRepository`
 
-Этого достаточно, чтобы перейти от тестовых сетевых вызовов к первому реальному рабочему сценарию приложения.
+Публичные DAO:
+- `savedSecurityDao()`
+- `priceSnapshotDao()`
 
+---
+
+## 3. Сущности базы данных
+
+### 3.1 `SavedSecurityEntity`
+Файл: `data/db/entity/SavedSecurityEntity.kt`
+
+Таблица:
+
+```text
+security_entities
+```
+
+Назначение:
+- хранит бумагу, которую пользователь добавил в watchlist;
+- фиксирует идентификаторы, необходимые для дальнейших refresh-запросов без нового resolve по `ISIN`.
+
+Поля:
+- `id: Long`
+- `isin: String`
+- `secid: String`
+- `shortName: String`
+- `fullName: String`
+- `type: String`
+- `group: String`
+- `market: String`
+- `primaryBoardId: String?`
+- `marketPriceBoardId: String?`
+- `effectiveBoardId: String`
+- `addedAt: Long`
+- `lastResolvedAt: Long`
+
+Индексы:
+- `isin` — `UNIQUE`
+- `secid`
+- `market`
+
+Практический смысл таблицы:
+- `ISIN` остаётся пользовательским ключом;
+- `secid + market + effectiveBoardId` используются для регулярных обновлений;
+- повторный resolve по `ISIN` при каждом refresh не нужен.
+
+### 3.2 `PriceSnapshotEntity`
+Файл: `data/db/entity/PriceSnapshotEntity.kt`
+
+Таблица:
+
+```text
+price_snapshot
+```
+
+Назначение:
+- хранит последние полученные рыночные данные по бумаге;
+- содержит как общие для акций/облигаций поля, так и bond-specific nullable-поля.
+
+Поля:
+- `id: Long`
+- `securityId: Long`
+- `lastPrice: Double?`
+- `openPrice: Double?`
+- `lowPrice: Double?`
+- `highPrice: Double?`
+- `changePercent: Double?`
+- `volumeToday: Long?`
+- `yield: Double?`
+- `effectiveYield: Double?`
+- `couponValue: Double?`
+- `nextCouponDate: String?`
+- `accruedInterest: Double?`
+- `maturityDate: String?`
+- `updatedAt: Long`
+
+Индексы:
+- `security_id`
+- `updated_at`
+
+Связь:
+- внешний ключ на `SavedSecurityEntity.id`;
+- `onDelete = CASCADE`.
+
+---
+
+## 4. Фактическая модель хранения snapshot-ов
+
+Схема допускает связь:
+
+```text
+SavedSecurityEntity (1) -> (N) PriceSnapshotEntity
+```
+
+Но в текущем репозитории используется упрощённая стратегия:
+- если snapshot для бумаги отсутствует — выполняется `insert`;
+- если snapshot уже есть — выполняется `update` существующей записи;
+- для чтения берётся запись с максимальным `updated_at`.
+
+Практически это означает:
+- структура БД позволяет хранить историю;
+- текущая логика приложения в основном поддерживает **последний актуальный snapshot** на бумагу.
+
+Это важно: архитектурно таблица подготовлена под возможную историю, но UI и repository сейчас ориентированы на последнее состояние.
+
+---
+
+## 5. DAO-слой
+
+### 5.1 `SavedSecurityDao`
+Файл: `data/db/dao/SavedSecurityDao.kt`
+
+Текущие методы:
+- `getAllStocks()`
+- `observeAllStocks()`
+- `getSecurityByIsin(isin)`
+- `getSecurityById(id)`
+- `insertNewSecurity(security)`
+- `updateSecurity(security)`
+- `deleteSecurity(security)`
+- `deleteSecurityByIsin(isin)`
+- `getSecuritiesCount()`
+
+Что важно:
+- DAO не знает ничего про `MOEX API`;
+- DAO не содержит бизнес-правил лимита, дубликатов или refresh-policy;
+- `observeAllStocks()` отдаёт `Flow<List<SavedSecurityEntity>>` и используется в watchlist pipeline.
+
+### 5.2 `PriceSnapshotDao`
+Файл: `data/db/dao/PriceSnapshotDao.kt`
+
+Текущие методы:
+- `insertNewPriceSnapshot(...)`
+- `updatePriceSnapshot(...)`
+- `getPriceSnapshot(securityId)`
+- `getAllPriceSnapshots()`
+- `observeAllPriceSnapshots()`
+- `deletePriceSnapshot(...)`
+
+Особенности:
+- `getPriceSnapshot(securityId)` возвращает последнюю запись по `updated_at DESC LIMIT 1`;
+- `observeAllPriceSnapshots()` используется вместе с `observeAllStocks()` в репозитории;
+- специальных relation-DAO или join-query сейчас нет.
+
+---
+
+## 6. Local data source слой
+
+Пакет: `data/datasource/local/`
+
+### `SecuritiesLocalDataSource`
+Оборачивает `SavedSecurityDao` и предоставляет:
+- чтение списка;
+- наблюдение `Flow`;
+- поиск по `isin` и `id`;
+- insert / update / delete;
+- подсчёт количества бумаг.
+
+### `PriceSnapshotLocalDataSource`
+Оборачивает `PriceSnapshotDao` и предоставляет:
+- insert / update snapshot;
+- чтение последнего snapshot по бумаге;
+- наблюдение всех snapshot-ов;
+- удаление snapshot-а.
+
+Оба data source:
+- инкапсулируют детали `DAO`;
+- выполняют blocking operations через `withContext(Dispatchers.IO)`;
+- не содержат бизнес-логики уровня сценария.
+
+---
+
+## 7. Как локальный слой используется в `SecurityRepositoryImpl`
+
+Файл: `data/repository/SecurityRepositoryImpl.kt`
+
+### При добавлении бумаги
+Репозиторий:
+1. проверяет текущий `count` через `SecuritiesLocalDataSource`;
+2. проверяет дубликат по `ISIN`;
+3. получает данные из `MoexRemoteDataSource`;
+4. сохраняет `SavedSecurityEntity`;
+5. пытается сохранить первый `PriceSnapshotEntity`.
+
+### При чтении списка
+Репозиторий:
+1. берёт список `SavedSecurityEntity`;
+2. для каждой бумаги получает последний snapshot;
+3. маппит всё в доменную модель `SavedSecurity`.
+
+### При реактивном наблюдении списка
+Репозиторий комбинирует:
+- `observeAllStocks()`
+- `observeAllPriceSnapshots()`
+
+через `combine`, затем для каждой бумаги выбирает последний snapshot и строит `List<SavedSecurity>`.
+
+### При refresh одной бумаги
+Репозиторий:
+1. находит сохранённую бумагу локально;
+2. использует сохранённые `market`, `effectiveBoardId`, `secid`;
+3. получает свежие данные из `MOEX`;
+4. обновляет или вставляет snapshot;
+5. возвращает доменную модель с уже сохранённым локальным состоянием.
+
+### При удалении бумаги
+Используется `deleteSecurityByIsin(isin)`.
+
+Так как у `PriceSnapshotEntity` настроен `ForeignKey(... onDelete = CASCADE)`, связанные snapshot-записи удаляются автоматически на уровне БД.
+
+---
+
+## 8. Почему отдельная snapshot-таблица — правильное решение
+
+Отдельная таблица `price_snapshot` нужна по нескольким причинам:
+- не смешивает идентичность бумаги и изменяемые рыночные данные;
+- позволяет в будущем хранить историю без изменения основной таблицы бумаг;
+- упрощает удаление/обновление snapshot-ов отдельно от metadata инструмента;
+- отражает реальную доменную модель: бумага и её рыночное состояние — не одно и то же.
+
+Это важное отличие от упрощённых ранних схем, где всё могло бы лежать в одной таблице.
+
+---
+
+## 9. Что сейчас отсутствует в DB-архитектуре
+
+В текущем коде **нет**:
+- отдельной relation-модели `SavedSecurityWithLastSnapshot`;
+- специальных SQL join/query для готового UI-моделя;
+- отдельной таблицы истории свечей графика;
+- отдельной таблицы AI-анализов;
+- миграций, описанных в документации — в коде видна только `version = 2`.
+
+Это означает, что текущая реализация сознательно остаётся простой:
+- watchlist + последний snapshot;
+- история графика загружается из сети по запросу;
+- AI-результат пока живёт только в памяти `SecurityDetailsUiState`.
+
+---
+
+## 10. Архитектурные выводы
+
+Текущая DB-архитектура проекта строится вокруг идеи:
+
+```text
+Saved security metadata хранится отдельно.
+Latest market snapshot хранится отдельно.
+UI читает доменную модель, собранную поверх обеих таблиц.
+```
+
+Это даёт приложению:
+- устойчивый локальный watchlist;
+- реактивное обновление списка через `Flow`;
+- основу для offline-поведения списка;
+- возможность эволюции в сторону истории и richer local caching без слома текущей модели.
+
+---
+
+## 11. Итог
+
+Локальная БД `MOEX Monitor` в текущем коде — это рабочий двухтабличный `Room`-слой:
+- `security_entities` хранит состав watchlist и идентификаторы для refresh;
+- `price_snapshot` хранит последние рыночные данные;
+- `DAO` дают низкоуровневый доступ;
+- local data source изолирует `Room` API;
+- `SecurityRepositoryImpl` собирает из этого доменную модель `SavedSecurity` и реактивный watchlist pipeline.
+
+Именно такая схема соответствует текущему состоянию проекта.
