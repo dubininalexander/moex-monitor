@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.Test
 import java.util.Properties
 
 val localProperties = Properties().apply {
@@ -27,13 +28,6 @@ android {
     }
 
     defaultConfig {
-        val gigaChatAuthKey = (
-            providers.gradleProperty("gigachatAuthKey").orNull
-                ?: System.getenv("GIGACHAT_AUTH_KEY")
-                ?: localProperties.getProperty("gigachatAuthKey")
-                ?: ""
-            ).escapeForBuildConfig()
-
         applicationId = "com.moexmonitor.app"
         minSdk = 33
         targetSdk = 36
@@ -41,11 +35,22 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "GIGACHAT_AUTH_KEY", "\"$gigaChatAuthKey\"")
     }
 
     buildTypes {
+        val gigaChatAuthKey = (
+                providers.gradleProperty("gigachatAuthKey").orNull
+                    ?: System.getenv("GIGACHAT_AUTH_KEY")
+                    ?: localProperties.getProperty("gigachatAuthKey")
+                    ?: ""
+                ).escapeForBuildConfig()
+
+        debug {
+            buildConfigField("String", "GIGACHAT_AUTH_KEY", "\"${gigaChatAuthKey}\"")
+
+        }
         release {
+            buildConfigField("String", "GIGACHAT_AUTH_KEY", "\"\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -89,10 +94,40 @@ dependencies {
 
     testImplementation(libs.org.json.json)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Local unit tests live in `com.moexmonitor.app.local` and never touch the network.
+// Live tests live in `com.moexmonitor.app.live` and are excluded from regular unit
+// test tasks because they call the real MOEX ISS API. Run them separately:
+//   ./gradlew :app:liveTest
+// or a specific package:
+//   ./gradlew :app:liveTest --tests "com.moexmonitor.app.live.*"
+tasks.withType<Test>().configureEach {
+    if (name != "liveTest") {
+        exclude("com/moexmonitor/app/live/**")
+    }
+}
+
+afterEvaluate {
+    val unitTestTask = tasks.named<Test>("testDebugUnitTest").get()
+
+    tasks.register<Test>("liveTest") {
+        group = "verification"
+        description = "Runs live MOEX ISS API tests (requires network access)."
+        dependsOn(unitTestTask.dependsOn)
+        testClassesDirs = unitTestTask.testClassesDirs
+        classpath = unitTestTask.classpath
+        include("com/moexmonitor/app/live/**")
+        outputs.upToDateWhen { false }
+        reports.junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/liveTest"))
+        reports.html.outputLocation.set(layout.buildDirectory.dir("reports/tests/liveTest"))
+    }
 }

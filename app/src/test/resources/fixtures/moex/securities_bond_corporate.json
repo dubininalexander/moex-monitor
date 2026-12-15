@@ -1,0 +1,7 @@
+{
+"securities": {
+	"columns": ["secid", "shortname", "regnumber", "name", "isin", "is_traded", "emitent_id", "emitent_title", "emitent_inn", "emitent_okpo", "type", "group", "primary_boardid", "marketprice_boardid"], 
+	"data": [
+		["RU000A10DS74", "Сбер Sb51R", "4B02-804-01481-B-001P", "Сбербанк ПАО 001Р-SBER51", "RU000A10DS74", 1, 484, "Публичное акционерное общество \"Сбербанк России\"", "7707083893", "00032537", "exchange_bond", "stock_bonds", "TQCB", "TQCB"]
+	]
+}}
