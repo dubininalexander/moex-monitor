@@ -1,5 +1,8 @@
 # MOEX Monitor
 
+[![Android CI](https://github.com/dubininalexander/moex-monitor/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/dubininalexander/moex-monitor/actions/workflows/android-ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Android-приложение для наблюдения за акциями и облигациями Московской биржи. Список бумаг хранится локально, котировки загружаются через открытое MOEX ISS API, а на экране деталей доступны график свечей и опциональный AI-анализ через GigaChat.
 
 Проект учебно-портфолио: он не является торговым терминалом и не даёт инвестиционных рекомендаций.
@@ -19,7 +22,6 @@ Android-приложение для наблюдения за акциями и 
 | Список наблюдения | Детали бумаги | Добавление ISIN |
 | --- | --- | --- |
 | <img src="docs/screenshots/01-watchlist.png" width="260" alt="Список наблюдения"> | <img src="docs/screenshots/02-security-details.png" width="260" alt="Детали бумаги с графиком"> | <img src="docs/screenshots/03-add-security.png" width="260" alt="Добавление ISIN"> |
-
 
 ## Стек
 
@@ -83,6 +85,10 @@ Live-тесты обращаются к реальному MOEX ISS API и за�
 ```bash
 ./gradlew :app:liveTest
 ```
+
+## CI
+
+В GitHub Actions на каждый push и pull request в `main` выполняются сборка debug-APK и локальные unit-тесты. Live-тесты в CI не запускаются, так как обращаются к реальному API MOEX.
 
 ## Структура проекта
 
