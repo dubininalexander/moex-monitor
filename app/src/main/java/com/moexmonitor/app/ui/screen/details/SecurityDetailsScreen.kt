@@ -56,6 +56,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moexmonitor.app.BuildConfig
 import com.moexmonitor.app.domain.models.AiAnalysisResult
 import com.moexmonitor.app.domain.models.PriceCandle
 import com.moexmonitor.app.domain.models.SavedSecurity
@@ -845,6 +846,8 @@ private fun SecurityActionsCard(
     isAiAnalyzing: Boolean,
     onAnalyzeWithAiClick: () -> Unit,
 ) {
+    if(BuildConfig.GIGACHAT_AUTH_KEY.isNullOrBlank()) return
+
     val description = if (hasAiAnalysis) {
         "Можно перезапустить анализ и получить обновлённый краткий вывод по текущим данным бумаги."
     } else {

@@ -2,8 +2,9 @@
 <network-security-config>
     <!-- Настройка конкретно для доменов Сбера, где используется сертификат Минцифры -->
     <domain-config>
+        <domain includeSubdomains="true">moex.com</domain>
+        <domain includeSubdomains="true">iss.moex.com</domain>
         <domain includeSubdomains="true">sberbank.ru</domain>
-        <domain includeSubdomains="true">devices.sberbank.ru</domain>
 
         <trust-anchors>
             <!-- Доверяем стандартным сертификатам устройства (Google, Mozilla и т.д.) -->

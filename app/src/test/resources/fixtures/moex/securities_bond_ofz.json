@@ -1,0 +1,7 @@
+{
+"securities": {
+	"columns": ["secid", "shortname", "regnumber", "name", "isin", "is_traded", "emitent_id", "emitent_title", "emitent_inn", "emitent_okpo", "type", "group", "primary_boardid", "marketprice_boardid"], 
+	"data": [
+		["SU26248RMFS3", "ОФЗ 26248", "26248RMFS", "ОФЗ-ПД 26248 16\/05\/40", "RU000A108EH4", 1, 1228, "Министерство финансов Российской Федерации", "7710168360", null, "ofz_bond", "stock_bonds", "TQOB", "TQOB"]
+	]
+}}
